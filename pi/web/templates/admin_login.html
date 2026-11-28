@@ -95,7 +95,7 @@ input { font: 400 16px var(--f-body); color: var(--ink); background: var(--bg); 
     {% endif %}
     {% if token_enabled %}
       <div class="or">or use the admin token</div>
-      <form method="get" action="/admin/stations"><input name="token" type="password" placeholder="Admin token" autocomplete="current-password"><button class="btn" type="submit">Sign in with token</button></form>
+      <form method="get" action="/admin"><input name="token" type="password" placeholder="Admin token" autocomplete="current-password"><button class="btn" type="submit">Sign in with token</button></form>
     {% endif %}
   </div>
 </div>

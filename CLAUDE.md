@@ -322,7 +322,7 @@ Gotchas:
   `/api/live/join` → `station_requests` table (town-level lat/lng, honeypot, 5/h/IP).
   `fleet_admin.py` (hub only) adds `/admin/login` (Google sign-in for
   `JAFO_ADMIN_EMAILS` owners + `admin_users` table, or the admin token),
-  `/admin/stations` (Requests → approve creates region/node + one-time token and a
+  `/admin` (old fleet overview moved to `/admin/fleet`; Requests → approve creates region/node + one-time token and a
   ready-to-send email; Stations → rotate/disable; Admins → add/remove). Google needs
   `JAFO_GOOGLE_CLIENT_ID/SECRET` in the hub .env and the redirect URI
   `https://jafo.live/admin/auth/google/callback` on the OAuth client. Signing in sets

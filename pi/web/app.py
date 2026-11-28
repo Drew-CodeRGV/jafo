@@ -694,12 +694,12 @@ def _share_media_allowed(kind: str, id_: int) -> bool:
     return _node_owns_call(nid, id_) if kind == "call" else _node_owns_story(nid, id_)
 
 
-@app.route("/admin")
+@app.route("/admin/fleet")
 def admin_page():
     if not _admin_ok(request):
         return ("<h1>jafo admin</h1>"
                 "<p>Set <code>JAFO_ADMIN_TOKEN</code> on the hub and visit "
-                "<code>/admin?token=YOUR_TOKEN</code>.</p>", 401)
+                "<code>/admin/fleet?token=YOUR_TOKEN</code>.</p>", 401)
     return render_template("admin.html", node_name=NODE_NAME)
 
 

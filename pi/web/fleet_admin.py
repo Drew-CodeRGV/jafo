@@ -9,7 +9,7 @@ Public
 Admin (all gated by app._admin_ok, i.e. the jafo_admin cookie or JAFO_ADMIN_TOKEN)
   /admin/login                 Sign in with Google (allow-listed emails) or the admin token
   /admin/auth/google[/callback], /admin/logout
-  /admin/stations              Requests · Stations · Admins
+  /admin                       Requests · Stations · Admins (/admin/stations redirects)
   /api/admin/requests, /api/admin/requests/<id>/approve|decline
   /api/admin/stations/<id>/rotate|status
   /api/admin/admins            list / add / remove admin emails
@@ -113,7 +113,7 @@ def _allowed(email: str, conn) -> bool:
     return bool(conn.execute("SELECT 1 FROM admin_users WHERE email = ?", (email,)).fetchone())
 
 
-def _login_response(email: str, dest: str = "/admin/stations"):
+def _login_response(email: str, dest: str = "/admin"):
     resp = make_response(redirect(dest))
     sec = _cookie_secure()
     resp.set_cookie(A._ADMIN_COOKIE_NAME, A._ADMIN_COOKIE_VALUE, max_age=A._ADMIN_COOKIE_MAX_AGE,
@@ -126,7 +126,7 @@ def _login_response(email: str, dest: str = "/admin/stations"):
 @bp.route("/admin/login")
 def admin_login():
     if A._admin_ok(request):
-        return redirect("/admin/stations")
+        return redirect("/admin")
     return render_template("admin_login.html", google=bool(G_ID and G_SECRET and A.ADMIN_TOKEN),
                            token_enabled=bool(A.ADMIN_TOKEN), redirect_uri=REDIRECT,
                            error=request.args.get("error", ""))
@@ -199,12 +199,17 @@ def admin_logout():
     return resp
 
 
-@bp.route("/admin/stations")
+@bp.route("/admin")
 def admin_stations():
     if not A._admin_ok(request):
         return redirect("/admin/login")
     return render_template("admin_stations.html", who=_who(), owners=sorted(OWNERS),
                            google=bool(G_ID and G_SECRET))
+
+
+@bp.route("/admin/stations")
+def admin_stations_old():
+    return redirect("/admin" + ("?" + request.query_string.decode() if request.query_string else ""))
 
 
 # ----------------------------------------------------------------------------- public: join
