@@ -101,7 +101,7 @@ ask_plain JAFO_REGION "Your area, for placing addresses on the map" "e.g. McAlle
 echo
 echo -e "${B}jafo.live — share your station on the public map${N}  ${D}(optional)${N}"
 echo    "  Without this your station runs on its own at http://$(hostname).local"
-echo    "  To feed jafo.live, request a node token at https://jafo.live/live/rgv/join"
+echo    "  To feed jafo.live, request a node token at https://jafo.live/join"
 ask_secret JAFO_NODE_TOKEN "jafo.live node token" "the email you got after requesting one" "optional"
 if [[ " ${CHANGED[*]} " == *" JAFO_NODE_TOKEN "* ]]; then
   [[ -n "$(get JAFO_HUB_URL)" ]] || put JAFO_HUB_URL "https://jafo.live"

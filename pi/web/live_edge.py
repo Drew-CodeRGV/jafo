@@ -140,10 +140,11 @@ def live_build(slug: str):
     return render_template("build.html", view="build", **_ctx(slug))
 
 
+@bp.route("/join")
 @bp.route("/live/<slug>/join")
-def live_join(slug: str):
-    """Request form: add your own station to jafo.live."""
-    return render_template("join.html", view="join", **_ctx(slug))
+def live_join(slug: str = ""):
+    """The station request form lives on the hub."""
+    return redirect((HUB or "https://jafo.live") + "/join")
 
 
 @bp.route("/live/<slug>/pro")

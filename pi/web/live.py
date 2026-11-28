@@ -333,10 +333,20 @@ def live_build(slug: str):
     return render_template("build.html", view="build", **_page_ctx(slug))
 
 
+@bp.route("/join")
+def join_page():
+    """Request form: add your own station to jafo.live (national, any US town)."""
+    conn = _db()
+    r = conn.execute("SELECT slug FROM regions ORDER BY id LIMIT 1").fetchone()
+    conn.close()
+    ctx = _page_ctx(os.environ.get("JAFO_DEFAULT_REGION") or (r["slug"] if r else "rgv"))
+    ctx["region_name"] = ""
+    return render_template("join.html", view="join", national=True, **ctx)
+
+
 @bp.route("/live/<slug>/join")
 def live_join(slug: str):
-    """Request form: add your own station to jafo.live."""
-    return render_template("join.html", view="join", **_page_ctx(slug))
+    return redirect("/join", 301)
 
 
 @bp.route("/live/<slug>/pro")

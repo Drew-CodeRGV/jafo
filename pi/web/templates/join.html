@@ -92,12 +92,12 @@ textarea { min-height: 110px; resize: vertical; }
 <body>
 <div class="wrap">
   <div class="top">
-    <a class="brand" href="/live/{{ region_slug }}"><img src="/static/jafo-icon-512.png" alt="">JAFO Live <small>{{ region_name }}</small></a>
+    <a class="brand" href="/live/{{ region_slug }}"><img src="/static/jafo-icon-512.png" alt="">JAFO Live{% if region_name %} <small>{{ region_name }}</small>{% endif %}</a>
     <a class="back" href="/live/{{ region_slug }}/build">← Build guide</a>
   </div>
 
   <h1>Add your station to jafo.live</h1>
-  <p class="lede">Built a JAFO station? Tell us about it and we'll send you a node token. Your town then gets its own live Briefing, map and alerts, fed by your station.</p>
+  <p class="lede">Built a JAFO station anywhere in the US? Tell us about it and we'll send you a node token. Your town then gets its own live Briefing, map and alerts, fed by your station.</p>
 
   <section id="form-card">
     <form id="join" novalidate>

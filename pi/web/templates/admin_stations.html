@@ -163,7 +163,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
   function renderRequests() {
     const el = $("#p-requests"), pend = D.requests.filter((r) => r.status === "pending");
     const b = $("#nPending"); b.textContent = pend.length; b.hidden = !pend.length;
-    if (!D.requests.length) { el.innerHTML = `<div class="empty">No requests yet. The public form is at <a href="/live/rgv/join">/live/rgv/join</a>.</div>`; return; }
+    if (!D.requests.length) { el.innerHTML = `<div class="empty">No requests yet. The public form is at <a href="/join">jafo.live/join</a>.</div>`; return; }
     const regionOpts = D.regions.map((g) => `<option value="${g.id}">${esc(g.name)} (${esc(g.slug)})</option>`).join("");
     el.innerHTML = D.requests.map((r) => {
       const town = slugify(r.location) || "station";

@@ -318,7 +318,7 @@ Gotchas:
   (configures the radio locally, keeps the owner's own node token). The installer
   detects the Airspy (1d50:60a1) → `airspy-only` profile, RTL left for ADS-B.
   `bootstrap.sh` clones **main**, so the guide only matches once this branch merges.
-- **Station requests + admin:** `/live/<region>/join` (`templates/join.html`) posts to
+- **Station requests + admin:** `/join` (national; `/live/<region>/join` redirects; edges redirect to the hub) (`templates/join.html`) posts to
   `/api/live/join` → `station_requests` table (town-level lat/lng, honeypot, 5/h/IP).
   `fleet_admin.py` (hub only) adds `/admin/login` (Google sign-in for
   `JAFO_ADMIN_EMAILS` owners + `admin_users` table, or the admin token),
