@@ -327,4 +327,5 @@ Gotchas:
   `JAFO_GOOGLE_CLIENT_ID/SECRET` in the hub .env and the redirect URI
   `https://jafo.live/admin/auth/google/callback` on the OAuth client. Signing in sets
   the existing `jafo_admin` cookie, so every older admin endpoint works too.
+  Runbook: `docs/STATIONS_ADMIN.md`.
 
