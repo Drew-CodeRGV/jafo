@@ -645,6 +645,10 @@ JAFO_REGION="Phoenix, Maricopa County, Arizona"</pre>
     <div class="lab">Gotcha · quote values with commas or spaces</div>
     <p><code>JAFO_REGION=Phoenix, Maricopa County</code> (no quotes) breaks the installer with an error like <code>Maricopa: command not found</code>. Always quote such values. <code>.env</code> is git-ignored; never paste your keys anywhere else.</p>
   </div>
+  <div class="call">
+    <div class="lab">Tip · or let the script ask</div>
+    <p><code>bash ~/jafo/scripts/setup-keys.sh</code> asks for each key in turn: Groq, Anthropic, RadioReference, your region and a node token. It hides what you type, quotes values for you, writes <code>.env</code> and <code>radioreference.json</code> readable only by you, and restarts just the services that changed. Re-run it any time to change a key. Add the workshop lines it doesn't ask about (<code>JAFO_PROVISION_TOKEN</code>, time-share) with <code>nano</code> afterwards.</p>
+  </div>
 
   <h2>3 · Install the workshop P25 profile</h2>
   <p>trunk-recorder's settings live in <code>~/jafo-data/config/config.json</code>, copied from a profile in <code>~/jafo/config/profiles/</code>. Install the profile the instructor gives you for one RTL-SDR on the Phoenix system:</p>
@@ -1011,7 +1015,7 @@ python3 ~/jafo/pi/tools/relocate.py --dry-run        <span class="c"># see what 
     <tr><td>Outdoor antennas</td><td>varies</td><td>The single biggest reception upgrade, for 800 MHz and 1090 MHz.</td></tr>
   </table>
   <p><b>The production RGV node</b> runs an Airspy R2 on P25 (profile <code>airspy-only</code>) plus one RTL-SDR shared between ADS-B and ACARS by the smart time-share.</p>
-  <p class="small">Sources: Pi 5: PiShop / Adafruit / CanaKit · RTL-SDR V4: rtl-sdr.com · Airspy: airspy.us · SDRplay: sdrplay.com. Prices are approximate (late 2026).</p>
+  <p class="small">Sources: Pi 5: PiShop / Adafruit / CanaKit · RTL-SDR V4: rtl-sdr.com · Airspy: airspy.us · SDRplay: sdrplay.com. Prices are approximate (late 2026). The home-build list with links (Airspy R2 + RTL-SDR, splitter, SMA jumpers, PL-259 to SMA) is on <code>jafo.live/live/rgv/about#build</code>.</p>
 </section>
 
 <!-- ======================================================= APPENDIX B -->
@@ -1193,9 +1197,10 @@ vcgencmd get_throttled</pre>
     <li>Request a free <b>API appKey</b> for non-commercial use from RadioReference's developer/API pages.</li>
     <li>Put your credentials where <code>relocate.py</code> looks for them:</li>
   </ol>
-  <pre>nano ~/jafo-data/config/radioreference.json
-chmod 600 ~/jafo-data/config/radioreference.json</pre>
+  <pre>bash ~/jafo/scripts/setup-keys.sh     <span class="c"># answer y at "RadioReference Premium account?"</span></pre>
+  <p>It writes <code>~/jafo-data/config/radioreference.json</code> (<code>chmod 600</code>), the same file you could also write by hand:</p>
   <pre>{ "appKey": "&lt;your appKey&gt;", "username": "&lt;RR username&gt;", "password": "&lt;RR password&gt;" }</pre>
+  <p>At home you use <b>your own</b> Groq, Anthropic and RadioReference accounts, never the workshop keys. The same script sets all of them.</p>
   <h2>2 · Find your system and let it re-home</h2>
   <p>Find your county's P25 system on radioreference.com and note its SID (the number in the URL, e.g. <code>/db/sid/6742</code>). Download its <b>sites</b> CSV into the cache as <code>~/jafo-data/config/rr-cache/sites-&lt;SID&gt;.csv</code>: that's what makes site choice SDR-window-aware. Then:</p>
   <pre>python3 ~/jafo/pi/tools/relocate.py --sid &lt;SID&gt; --dry-run
@@ -1208,7 +1213,10 @@ python3 ~/jafo/pi/tools/relocate.py --sid &lt;SID&gt; --yes</pre>
     <li><b>Talkgroup file format:</b> keep the RR export as-is. trunk-recorder is picky about the CSV; don't reformat it.</li>
     <li><b>Antenna:</b> outdoors and high. It matters more than any SDR.</li>
   </ul>
-  <h2>4 · Costs</h2>
+  <h2>4 · Put your station on jafo.live</h2>
+  <p>Without a hub token your node runs on its own at <code>http://jafo.local</code>. Without a provision token, <code>relocate.py</code> sets up the radio locally and leaves your node settings alone. To give your town its own public Briefing, map and alerts, ask for a node token at <b><code>jafo.live/join</code></b>. It works for any US town, and "Use my location" fills the town in. When the token arrives by email, run <code>bash ~/jafo/scripts/setup-keys.sh</code> again and paste it. That turns on <code>jafo-uploader</code>.</p>
+  <p>Building a second one from scratch? The public build guide at <code>jafo.live/live/rgv/build</code> has the parts list with links, a wiring diagram, antenna placement, and Pi Imager and SSH steps for newcomers.</p>
+  <h2>5 · Costs</h2>
   <p>Groq transcription and Claude enrichment are pay-as-you-go. On the reference system (hundreds of kept calls a day) that's a few dollars a month each; a quiet county costs less. The VAD filter is what keeps it cheap: most recorded audio is dropped before any API sees it.</p>
 </section>
 
