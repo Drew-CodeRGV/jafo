@@ -7,7 +7,11 @@
 <meta name="description" content="Pro console for {{ region_name }} public-safety radio: incidents, map, radio, units, aircraft and a live timeline, linked and keyboard-driven.">
 <meta name="theme-color" content="#0b0e13">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
-<link rel="apple-touch-icon" href="/static/jafo-icon-512.png">
+<link rel="manifest" href="/live/manifest.webmanifest?region={{ region_slug }}">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JAFO">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,75..100,400..800;1,75..100,800..900&family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -261,5 +265,6 @@
 <script src="/static/acprofile.js?v=1"></script>
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/pro.js?v=3"></script>
+<script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

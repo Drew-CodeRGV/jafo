@@ -6,6 +6,11 @@
 <title>Build a JAFO station · {{ region_name }}</title>
 <meta name="description" content="Build your own JAFO listening station: parts, wiring, antenna placement, setting up the Raspberry Pi, and your own service keys.">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
+<link rel="manifest" href="/live/manifest.webmanifest?region={{ region_slug }}">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JAFO">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
@@ -308,5 +313,6 @@ document.querySelectorAll("pre").forEach((p) => {
   p.appendChild(b);
 });
 </script>
+<script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

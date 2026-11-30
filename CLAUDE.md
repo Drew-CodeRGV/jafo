@@ -305,6 +305,13 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
+- **Installable app (PWA):** manifest `/live/manifest.webmanifest?region=` (push.py: icons
+  `static/pwa-{192,512,maskable-512}.png`, `apple-touch-icon.png`, shortcuts), SW `/live/sw.js`
+  (push + offline page for navigations only, no caching). `static/pwa-install.js` (on Briefing, map,
+  Console, About, build) pops an install sheet on phones 6 s in, once per 14 days: Chrome's real
+  prompt on Android, Share → Add to Home Screen steps on iOS, "open in browser" in Instagram/FB
+  in-app browsers. `[data-install-app]` links / `window.jafoInstall()` open it on demand. Needs
+  HTTPS, so it never shows on jafo.local.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from

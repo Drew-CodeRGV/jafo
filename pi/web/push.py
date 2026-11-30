@@ -99,14 +99,27 @@ def service_worker():
 
 @bp.route("/live/manifest.webmanifest")
 def manifest():
-    slug = request.args.get("region") or ""
+    slug = "".join(ch for ch in (request.args.get("region") or "") if ch.isalnum() or ch in "-_")[:40]
+    base = f"/live/{slug}" if slug else "/live"
     m = {
-        "name": "JAFO Live", "short_name": "JAFO",
+        "id": "/live/", "name": "JAFO Live", "short_name": "JAFO",
         "description": "Public-safety radio, live on a map.",
-        "start_url": f"/live/{slug}" if slug else "/live", "scope": "/live/",
-        "display": "standalone", "background_color": "#e9edf2", "theme_color": "#1f6fe0",
-        "icons": [{"src": "/static/jafo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}],
+        "start_url": base + ("?source=pwa" if slug else ""), "scope": "/live/",
+        "display": "standalone", "orientation": "any",
+        "background_color": "#eef2f8", "theme_color": "#1f6fe0",
+        "categories": ["news", "utilities"],
+        "icons": [
+            {"src": "/static/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/pwa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
     }
+    if slug:
+        m["shortcuts"] = [
+            {"name": "Near me", "url": base + "?lens=near", "icons": [{"src": "/static/pwa-192.png", "sizes": "192x192"}]},
+            {"name": "Map", "url": base + "/map", "icons": [{"src": "/static/pwa-192.png", "sizes": "192x192"}]},
+            {"name": "Console", "url": base + "/pro", "icons": [{"src": "/static/pwa-192.png", "sizes": "192x192"}]},
+        ]
     return Response(json.dumps(m), mimetype="application/manifest+json")
 
 

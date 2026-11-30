@@ -8,8 +8,9 @@
 <meta name="theme-color" content="#eef1f5">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
 <link rel="manifest" href="/live/manifest.webmanifest?region={{ region_slug }}">
-<link rel="apple-touch-icon" href="/static/jafo-icon-512.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JAFO">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -137,6 +138,7 @@
   <button type="button" data-open="tour"><svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"/></svg>Tour</button>
   <button type="button" data-open="codes"><svg viewBox="0 0 24 24" class="ico"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/></svg>Radio codes</button>
   <button type="button" data-open="key"><svg viewBox="0 0 24 24" class="ico"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Map key</button>
+  <button type="button" data-install-app><svg viewBox="0 0 24 24" class="ico"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5M10.5 18.5h3"/></svg>Install the app</button>
   <button type="button" data-open="about"><svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>How it works</button>
   <hr>
   {% if regions|length > 1 %}
@@ -201,5 +203,6 @@
 <script src="/static/acprofile.js?v=1"></script>
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/live.js?v=11"></script>
+<script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

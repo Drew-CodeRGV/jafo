@@ -7,9 +7,10 @@
 <meta name="description" content="What's happening right now in {{ region_name }}, written in plain English from live public-safety radio.">
 <meta name="theme-color" content="#eef2f8">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
-<link rel="apple-touch-icon" href="/static/jafo-icon-512.png">
 <link rel="manifest" href="/live/manifest.webmanifest?region={{ region_slug }}">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JAFO">
 <script>
   // Old map links: #u/<unit> and #a/<hex> belong to the full map.
@@ -88,6 +89,7 @@
     <button type="button" data-open="bell" class="narrow-only"><svg viewBox="0 0 24 24" class="ico sm"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="menu-bell-l">Alerts</span></button>
     <button type="button" data-open="theme" class="narrow-only"><svg viewBox="0 0 24 24" class="ico sm"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>Light or dark</button>
     <button type="button" data-open="about"><svg viewBox="0 0 24 24" class="ico sm"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>How this works</button>
+    <button type="button" data-install-app><svg viewBox="0 0 24 24" class="ico sm"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5M10.5 18.5h3"/></svg>Install the app</button>
     <button type="button" data-open="report"><svg viewBox="0 0 24 24" class="ico sm"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Report a problem</button>
     {% if regions|length > 1 %}
     <div class="menu-sec">Region</div>
@@ -224,5 +226,6 @@
 <script src="/static/acprofile.js?v=1"></script>
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/brief.js?v=3"></script>
+<script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

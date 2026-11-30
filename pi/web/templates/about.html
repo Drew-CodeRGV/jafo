@@ -6,6 +6,11 @@
 <title>About JAFO Live · {{ region_name }}</title>
 <meta name="description" content="How JAFO Live turns public-safety radio in {{ region_name }} into plain-English stories: where it comes from, what we hide, why it's legal, and where it can be wrong.">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
+<link rel="manifest" href="/live/manifest.webmanifest?region={{ region_slug }}">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JAFO">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
@@ -209,7 +214,8 @@ footer { margin-top: 26px; color: var(--ink-3); font-size: 14px; text-align: cen
     <p><a href="/live/{{ region_slug }}/build"><b>Step-by-step build guide →</b></a> Wiring diagram, antenna placement, setting up the Pi, and your own keys. Already built one? <a href="https://jafo.live/join">Add it to jafo.live →</a></p>
   </section>
 
-  <footer>JAFO Live · {{ region_name }} · an independent project, not affiliated with any agency · <a href="/live/{{ region_slug }}">Briefing</a> · <a href="/live/{{ region_slug }}/map">Map</a></footer>
+  <footer>JAFO Live · {{ region_name }} · an independent project, not affiliated with any agency · <a href="/live/{{ region_slug }}">Briefing</a> · <a href="/live/{{ region_slug }}/map">Map</a> · <a href="#" data-install-app>Install the app</a></footer>
 </div>
+<script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

@@ -27,3 +27,15 @@ self.addEventListener("notificationclick", (e) => {
     await self.clients.openWindow(url);
   })());
 });
+
+// Installed-app offline fallback. Only page navigations are touched, and only when
+// the network fails: everything else goes straight to the network as before.
+const OFFLINE_HTML = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAFO Live · offline</title><body style="font:16px system-ui,sans-serif;background:#eef2f8;color:#14202e;display:grid;place-items:center;min-height:90vh;margin:0;padding:16px;text-align:center">
+<div><img src="/static/pwa-192.png" width="96" height="96" alt=""><h1 style="font-size:22px">You're offline</h1>
+<p>JAFO Live is a live feed, so it needs a connection.</p><button onclick="location.reload()" style="font:600 16px system-ui;padding:10px 20px;border-radius:999px;border:0;background:#1f6fe0;color:#fff">Try again</button></div>`;
+self.addEventListener("fetch", (e) => {
+  if (e.request.mode !== "navigate") return;
+  e.respondWith(fetch(e.request).catch(() =>
+    new Response(OFFLINE_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } })));
+});
