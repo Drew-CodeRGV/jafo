@@ -30,6 +30,9 @@ TR = os.environ.get("JAFO_TRUNK_RECORDER", "/usr/local/bin/trunk-recorder")
 CAPTURE = DATA / "recordings"
 HOPDIR = DATA / "config" / "hop"
 POLL = 2.0
+# Heat guard: the Pi 5 throttles at ~85 C and P25 decoding on the Airspy comes first.
+HOT_NO_LEAVE = float(os.environ.get("JAFO_HOP_HOT_STAY", "80"))     # don't leave home above this
+HOT_GO_HOME = float(os.environ.get("JAFO_HOP_HOT_HOME", "83"))      # head home (in a gap) above this
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", stream=sys.stdout)
 log = logging.getLogger("hop")
@@ -76,6 +79,13 @@ def newest_mtime(short: str) -> float:
     return best
 
 
+def cpu_temp() -> float:
+    try:
+        return int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+    except (OSError, ValueError):
+        return 0.0
+
+
 def write_state(**kw) -> None:
     try:
         HOPDIR.mkdir(parents=True, exist_ok=True)
@@ -97,11 +107,25 @@ def stop(proc: subprocess.Popen | None) -> None:
         proc.wait(timeout=5)
 
 
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def home_now(cfg: dict) -> str:
+    """Home band right now: the first home_schedule entry matching today's local time, else cfg['home']."""
+    t = time.localtime()
+    hm = f"{t.tm_hour:02d}:{t.tm_min:02d}"
+    for e in cfg.get("home_schedule", []):
+        if DAYS[t.tm_wday] in e.get("days", DAYS) and e.get("from", "00:00") <= hm < e.get("to", "24:00"):
+            return e["band"]
+    return cfg.get("home", cfg["bands"][0]["name"])
+
+
 def main() -> None:
     cfg = json.loads(BANDS_FILE.read_text())
     bands = {b["name"]: b for b in cfg["bands"]}
     order = [b["name"] for b in cfg["bands"]]
-    home = cfg.get("home", order[0])
+    home = home_now(cfg)
+    rot = 0                                   # round-robin over the non-home bands
     proc: subprocess.Popen | None = None
     running = True
 
@@ -113,6 +137,7 @@ def main() -> None:
 
     cur = home
     while running:
+        home = home_now(cfg)
         band = bands[cur]
         path = build_config(cfg, band)
         log.info("→ %s (%s) %.3f MHz", band["name"], band.get("label", ""), band["center"] / 1e6)
@@ -135,9 +160,15 @@ def main() -> None:
                     calls += 1
                 seen, last = m, now
             on, quiet = now - start, now - last
-            write_state(band=cur, label=band.get("label"), since=int(start), last_activity=int(last), activity=calls)
+            temp = cpu_temp()
+            write_state(band=cur, label=band.get("label"), since=int(start), last_activity=int(last), activity=calls, temp=temp)
+            if cur != home and temp >= HOT_GO_HOME and quiet >= 8:
+                log.warning("   %.1f C: heading back to %s to cool the Pi", temp, home)
+                break
             if on < band.get("min_dwell", 180):
                 continue
+            if cur == home and temp >= HOT_NO_LEAVE:
+                continue                       # too warm to take on a heavier band; keep listening here
             if quiet >= band.get("quiet", 90):
                 log.info("   %s quiet %ds after %ds (%d bursts) — moving on", cur, quiet, on, calls)
                 break
@@ -149,8 +180,16 @@ def main() -> None:
         stop(proc)
         if not running:
             break
+        home = home_now(cfg)
         if advance and len(order) > 1:
-            cur = home if cur != home else order[(order.index(home) + 1) % len(order)]
+            if cur != home:
+                cur = home
+            else:
+                others = [b for b in order if b != home]
+                if cpu_temp() >= HOT_NO_LEAVE:
+                    others = [b for b in others if bands[b]["rate"] <= bands[home]["rate"]] or [home]
+                cur = others[rot % len(others)]
+                rot += 1
         time.sleep(1)
     stop(proc)
     log.info("stopped")

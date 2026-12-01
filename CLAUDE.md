@@ -305,19 +305,16 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
-- **Extra channels (Pi):** main `jafo-recorder` (Airspy) also records analog conventional systems
-  `interop` (8CALL90/8TAC91-94, TGs 90801-90805) and `misd-pd` (McAllen ISD Police 857.2125/856.0375,
-  TGs 908571-2); channel files in `config/` copied to `jafo-data/config/`, `analogRecorders: 7`.
-  **HackRF band-hopper:** `jafo-recorder-hop` (`pi/services/sdr_hop.py`, `config/hop-bands.json`) runs
-  a *second* trunk-recorder that owns only the HackRF, one band at a time: `rail` (rgvrail, 160.98 MHz,
-  TGs 90161-6, home) and `uhf` (gmrs-biz, 462.98 MHz: GMRS/FRS 904001-904022 + UHF business pool
-  905001+, MED 463.000-463.1875 deliberately excluded). Stays while recordings are being written,
-  moves on after `quiet` s past `min_dwell`, capped by `max_dwell`; returns home. Generated configs +
-  `state.json` in `jafo-data/config/hop/`. Needs `kernel.shmmni=32768` (GNU Radio shm buffers;
-  in harden-pi.sh and /etc/sysctl.d/90-jafo-shm.conf) or 50+ channels die with bad_alloc. GMRS/FRS and
-  business calls are public on jafo.live by Drew's choice (usual PII redaction applies).
-  `scripts/add-rail-rtl.sh` is the alternative for a dedicated rail RTL. Conventional TGs use 90xxx+
-  because low numbers collide. relocate.py / profile copies rewrite config.json: re-add after relocating.
+- **Radios (Pi) — full write-up in `docs/RADIOS.md`.** Airspy = P25 only (analog conventional
+  channels on its 10 MS/s source cost ~20-45% of a core EACH and overheated the Pi on 2026-11-30 —
+  don't add them there). HackRF = `jafo-recorder-hop` (`pi/services/sdr_hop.py`, `config/hop-bands.json`),
+  a second trunk-recorder that owns only the HackRF and hops bands: `misd` (McAllen ISD PD
+  856.0375/857.2125, 2.4 MS/s, TGs 908571-2; home Mon-Fri 06:30-18:00 via `home_schedule`), `rail`
+  (160.98 MHz, TGs 90161-6; home otherwise), `uhf` (462.98 MHz: GMRS/FRS 904001-22 + UHF business
+  905001+, MED 463.000-463.1875 excluded). Stays while recordings are written, moves on when quiet,
+  heat guard (`JAFO_HOP_HOT_STAY` 80 C / `JAFO_HOP_HOT_HOME` 83 C). Needs `kernel.shmmni=32768`.
+  GMRS/business calls are public on jafo.live by Drew's choice. RTL = ADS-B/ACARS time-share.
+  Conventional TGs use 90xxx+ (low numbers collide). `scripts/add-rail-rtl.sh` = unused alternative.
 - **Weather radar (all maps):** hub-only `pi/services/radar_cache.py` (`jafo-radar.timer`, every
   5 min, units in `pi/systemd/`, install on the hub only) saves one 1024² web-mercator PNG per region
   per 5-min NEXRAD scan from IEM's time-enabled WMS (`n0q-t.cgi`, layer `nexrad-n0q-wmst`) into
