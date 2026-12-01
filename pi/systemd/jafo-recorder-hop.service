@@ -1,0 +1,21 @@
+[Unit]
+Description=jafo — HackRF band-hopper (its own trunk-recorder: rail ⇄ GMRS/FRS + UHF business)
+After=network-online.target jafo-recorder.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/jafo-data
+Environment=JAFO_DATA_DIR=/home/pi/jafo-data
+ExecStart=/home/pi/jafo-data/venv-services/bin/python /home/pi/jafo/pi/services/sdr_hop.py
+Nice=-2
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

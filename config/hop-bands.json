@@ -1,0 +1,19 @@
+{
+  "_comment": "HackRF band-hopper (pi/services/sdr_hop.py, jafo-recorder-hop.service). One band at a time in its own trunk-recorder; stays while there's traffic, moves on after it's been quiet. 'home' is where it returns to. Channel files live in ~/jafo/config. Centers avoid putting a channel on the HackRF's DC spike. At 4.8 MS/s the HackRF's analog filter passes about +/-1.75 MHz around the center.",
+  "device": "hackrf=0",
+  "home": "rail",
+  "bands": [
+    {
+      "name": "rail", "shortName": "rgvrail", "label": "RGV railroad",
+      "center": 160980000, "rate": 4800000, "gain": 0, "ifGain": 32, "bbGain": 30,
+      "channelFile": "rail-channels-rgv.csv", "squelch": -50,
+      "min_dwell": 300, "quiet": 120, "max_dwell": 1800
+    },
+    {
+      "name": "uhf", "shortName": "gmrs-biz", "label": "GMRS/FRS + UHF business",
+      "center": 462980000, "rate": 4800000, "gain": 0, "ifGain": 32, "bbGain": 30,
+      "channelFile": "gmrs-business-channels.csv", "squelch": -48,
+      "min_dwell": 180, "quiet": 90, "max_dwell": 900
+    }
+  ]
+}

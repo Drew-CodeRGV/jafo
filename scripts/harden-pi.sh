@@ -240,6 +240,9 @@ fs.pipe-max-size=8388608
 # Many WAV file watches when trunk-recorder is busy
 fs.inotify.max_user_watches=524288
 fs.inotify.max_user_instances=1024
+# GNU Radio buffers are SysV shm segments; ~50 conventional channels in one
+# trunk-recorder (the HackRF GMRS/business band) blow past the 4096 default
+kernel.shmmni=32768
 # Network: be polite to long-lived TCP to jafo.live (HTTPS keepalive)
 net.ipv4.tcp_keepalive_time=300
 net.ipv4.tcp_keepalive_intvl=30

@@ -305,14 +305,19 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
-- **Extra channels (Pi):** the Airspy also records the 800 MHz national interop channels (8CALL90,
-  8TAC91-94) as an analog conventional system `interop` (`config/interop-800-channels.csv` →
-  `jafo-data/config/`, TGs 90801-90805, `analogRecorders: 5` on the Airspy source; ~+6% of a core).
-  A second RTL for railroad voice full time is set up by `scripts/add-rail-rtl.sh` (gives the new
-  dongle serial JAFORAIL, points readsb/acarsdec/NOAA at the sky dongle by serial, adds source
-  `rtl=JAFORAIL` + system `rgvrail` from `config/rail-channels-rgv.csv`, TGs 90161-90166; `--undo`).
-  Conventional TG numbers live in the 90xxx range because low numbers collide with other systems.
-  relocate.py / profile copies rewrite config.json, so re-add these after a relocation.
+- **Extra channels (Pi):** main `jafo-recorder` (Airspy) also records analog conventional systems
+  `interop` (8CALL90/8TAC91-94, TGs 90801-90805) and `misd-pd` (McAllen ISD Police 857.2125/856.0375,
+  TGs 908571-2); channel files in `config/` copied to `jafo-data/config/`, `analogRecorders: 7`.
+  **HackRF band-hopper:** `jafo-recorder-hop` (`pi/services/sdr_hop.py`, `config/hop-bands.json`) runs
+  a *second* trunk-recorder that owns only the HackRF, one band at a time: `rail` (rgvrail, 160.98 MHz,
+  TGs 90161-6, home) and `uhf` (gmrs-biz, 462.98 MHz: GMRS/FRS 904001-904022 + UHF business pool
+  905001+, MED 463.000-463.1875 deliberately excluded). Stays while recordings are being written,
+  moves on after `quiet` s past `min_dwell`, capped by `max_dwell`; returns home. Generated configs +
+  `state.json` in `jafo-data/config/hop/`. Needs `kernel.shmmni=32768` (GNU Radio shm buffers;
+  in harden-pi.sh and /etc/sysctl.d/90-jafo-shm.conf) or 50+ channels die with bad_alloc. GMRS/FRS and
+  business calls are public on jafo.live by Drew's choice (usual PII redaction applies).
+  `scripts/add-rail-rtl.sh` is the alternative for a dedicated rail RTL. Conventional TGs use 90xxx+
+  because low numbers collide. relocate.py / profile copies rewrite config.json: re-add after relocating.
 - **Weather radar (all maps):** hub-only `pi/services/radar_cache.py` (`jafo-radar.timer`, every
   5 min, units in `pi/systemd/`, install on the hub only) saves one 1024² web-mercator PNG per region
   per 5-min NEXRAD scan from IEM's time-enabled WMS (`n0q-t.cgi`, layer `nexrad-n0q-wmst`) into
