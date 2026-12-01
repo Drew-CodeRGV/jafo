@@ -825,3 +825,33 @@ body:not([data-river="strip"]) .grid > .strip-split { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+
+/* CB activity chip + panel */
+.cbchip b { font-variant-numeric: tabular-nums; min-width: 1ch; }
+.cbchip .cb-live { display: none; font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .06em; padding: 1px 4px; border-radius: 3px; background: #16a34a; color: #fff; }
+.cbchip.live .cb-live { display: inline; }
+.cbchip[data-heat="quiet"] { opacity: .75; }
+.cbchip[data-heat="warm"] { color: #b45309; border-color: color-mix(in srgb, #f59e0b 55%, var(--line)); }
+.cbchip[data-heat="hot"] { color: #fff; background: #dc2626; border-color: #dc2626; animation: cbpulse 1.6s ease-in-out infinite; }
+@keyframes cbpulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, #dc2626 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cbchip[data-heat="hot"] { animation: none; } }
+.cbp h2 { display: flex; align-items: center; gap: 8px; }
+.cbp .tagp { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--pane-3); color: var(--text-2); }
+.cbp .status { color: var(--text-2); margin: 4px 0 10px; }
+.cbp .nums { display: flex; gap: 18px; margin: 8px 0 12px; }
+.cbp .nums b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.cbp .nums span { color: var(--text-3); font-size: 11px; }
+.cbp .chans { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 4px; margin-bottom: 12px; }
+.cbp .chans div { background: var(--pane-3); border-radius: 5px; padding: 4px 6px; font-size: 11px; }
+.cbp .chans div b { display: block; font-size: 13px; }
+.cbp .chans div.hot { background: color-mix(in srgb, #dc2626 22%, var(--pane-3)); }
+.cbp ul { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; }
+.cbp li { display: grid; grid-template-columns: 28px 56px 64px 1fr; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.cbp li button { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--pane-2); color: inherit; cursor: pointer; }
+.cbp li time, .cbp li .ch { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.cbp .live-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+.cbp .live-row button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--brand); background: var(--brand); color: var(--brand-ink); cursor: pointer; }
+.cbp .live-row button.stop { background: transparent; color: var(--text); border-color: var(--line-2); }
+.cbp .live-row small { color: var(--text-3); }
+.cbp .empty { color: var(--text-3); padding: 10px 0; }
+.cbp .status, .cbp li span { white-space: normal; overflow-wrap: anywhere; }

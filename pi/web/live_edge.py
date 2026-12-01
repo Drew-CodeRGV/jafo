@@ -166,6 +166,27 @@ def wall_page(slug: str, name: str):
     return render_template([f"wall_{name}.html"] + (["v_river.html"] if name == "river" else []), **ctx)
 
 
+@bp.route("/api/live/cb/listen", methods=["POST"])
+def cb_listen_local():
+    """On the station itself: ask the local HackRF hopper to sit on CB (no round trip via the hub)."""
+    secret = os.environ.get("JAFO_HOP_SECRET", "")
+    if not secret:
+        return {"error": "radio control not configured"}, 503
+    mins = 0 if (request.get_json(silent=True) or {}).get("stop") else 15
+    try:
+        requests.post("http://127.0.0.1:8755/hold", json={"band": "cb", "minutes": mins},
+                      headers={"X-Jafo-Hop-Secret": secret}, timeout=5).raise_for_status()
+    except requests.RequestException as e:
+        return {"error": f"hopper not reachable: {e.__class__.__name__}"}, 502
+    return {"ok": True, "minutes": mins, "stream": "/api/live/cb/stream"}
+
+
+@bp.route("/api/live/cb/stream")
+def cb_stream_local():
+    """Straight to the station's icecast on the LAN (port 8001)."""
+    return redirect(f"http://{request.host.split(':')[0]}:8001/cb.mp3")
+
+
 @bp.route("/live/sw.js")
 @bp.route("/live/manifest.webmanifest")
 @bp.route("/api/live/<path:sub>", methods=["GET", "POST"])

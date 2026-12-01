@@ -984,6 +984,70 @@ function renderAirDetail(a, opts) {
   if (opts.pan !== false) panTo(a.lat, a.lng, 12);
 }
 
+// ================================================================= CB RADIO (Pi HackRF hopper, private traffic)
+// Chip shows CB transmissions in the last 10 min (quiet / warm / hot). Panel: busiest channels,
+// recent clips, and "Listen live" (admins on jafo.live, anyone on the station itself): the HackRF
+// is held on CB for 15 min (renewed while playing) and the live AM mix streams from the Pi.
+const CB = { d: null, audio: null, live: false, renew: null, tries: 0 };
+async function loadCB() {
+  try { CB.d = await api("/api/live/cb"); } catch (e) { return; }
+  const b = $("#btn-cb"); if (!b) return;
+  b.dataset.heat = CB.d.heat; $("#cb-n").textContent = CB.d.calls_10m;
+  b.title = `CB radio: ${CB.d.calls_10m} transmissions in 10 min, ${CB.d.calls_60m} in the hour (c)`;
+  if (!$("#modal").hidden && $("#modal-box .cbp")) renderCB();
+}
+function cbStatus() {
+  const r = CB.d?.radio; if (!r) return "Station status unavailable.";
+  if (CB.live) return "Live: the station's HackRF is held on CB while you listen.";
+  if (r.on_cb) return `The station's HackRF is listening to CB now (since ${fmtTime(r.since)}).`;
+  return `The station's HackRF is on ${esc(r.band || "another band")}; it checks CB in rotation (or press Listen live).`;
+}
+function renderCB() {
+  const d = CB.d || { recent: [], channels: [] };
+  const canListen = d.can_listen || CFG.edge;
+  const hot = new Set((d.channels || []).filter((c) => c.n >= 3).map((c) => c.ch));
+  modal(`<div class="cbp"><h2>CB radio <span class="tagp">Private</span></h2>
+    <p class="status">${cbStatus()}</p>
+    <div class="nums"><div><b>${d.calls_10m ?? 0}</b><span>last 10 min</span></div><div><b>${d.calls_60m ?? 0}</b><span>last hour</span></div><div><b>${d.last_at ? fmtTime(d.last_at) : "–"}</b><span>last heard</span></div></div>
+    ${canListen ? `<div class="live-row">${CB.live ? `<button type="button" class="stop" data-cb="stop">■ Stop listening</button><small>Holds CB for 15 min at a time while playing.</small>`
+      : `<button type="button" data-cb="live">▶ Listen live</button><small>Moves the HackRF to CB and plays all 40 channels mixed. Takes ~10 s to start.</small>`}</div>` : ""}
+    ${(d.channels || []).length ? `<div class="chans">${d.channels.map((c) => `<div class="${hot.has(c.ch) ? "hot" : ""}"><b>Ch ${c.ch}</b>${c.n} in 1h</div>`).join("")}</div>` : ""}
+    <ul>${(d.recent || []).map((c) => `<li><button type="button" data-cbplay="${c.id}" ${c.audio ? "" : "disabled"} aria-label="Play">▶</button><time>${fmtTime(c.at)}</time><span class="ch">${esc((c.channel || "").replace("Private · ", ""))}</span><span>${esc(c.line || (c.speakers || []).map((s) => s.text).join(" ") || "—")}</span></li>`).join("")
+      || `<li class="empty" style="display:block">No CB transmissions recorded yet. The HackRF only hears CB while it's on that band.</li>`}</ul>
+    <p class="status" style="margin-top:10px;font-size:11px">CB is AM on 26.965–27.405 MHz; channels 36–40 are mostly sideband (SSB), which can't be decoded as AM. Transcripts are automatic and unedited.</p></div>`);
+}
+function cbAudio() {
+  if (!CB.audio) {
+    CB.audio = new Audio(); CB.audio.preload = "none";
+    CB.audio.addEventListener("error", () => {
+      if (!CB.live) return;
+      if (CB.tries++ < 8) setTimeout(() => { if (CB.live) { CB.audio.src = `/api/live/cb/stream?t=${Date.now()}`; CB.audio.play().catch(() => {}); } }, 3000);
+      else { toast("Couldn't start the CB stream"); cbStop(); }
+    });
+    CB.audio.addEventListener("playing", () => { CB.tries = 0; });
+  }
+  return CB.audio;
+}
+async function cbLive() {
+  let r;
+  try { r = await post("/api/live/cb/listen", {}); } catch (e) { r = { error: "network" }; }
+  if (!r || r.error) { toast(r?.error || "Couldn't reach the station"); return; }
+  CB.live = true; CB.tries = 0; $("#btn-cb").classList.add("live");
+  if (S.listening) setListen(false);
+  const a = cbAudio();
+  toast("Moving the HackRF to CB…");
+  setTimeout(() => { if (!CB.live) return; a.src = `/api/live/cb/stream?t=${Date.now()}`; a.play().catch(() => toast("Tap Listen live again to allow audio")); }, 6000);
+  clearInterval(CB.renew); CB.renew = setInterval(() => { if (CB.live) post("/api/live/cb/listen", {}).catch(() => {}); }, 10 * 60000);
+  renderCB();
+}
+function cbStop() {
+  CB.live = false; clearInterval(CB.renew);
+  if (CB.audio) { CB.audio.pause(); CB.audio.removeAttribute("src"); CB.audio.load(); }
+  $("#btn-cb").classList.remove("live");
+  post("/api/live/cb/listen", { stop: true }).catch(() => {});
+  if (!$("#modal").hidden && $("#modal-box .cbp")) renderCB();
+}
+
 // ================================================================= AUDIO
 function findCall(id) {
   return S.radio.find((c) => c.id === id) || (S.detail?.timeline || []).find((c) => c.id === id) || (S._unitRadio || []).find((c) => c.id === id);
@@ -1158,7 +1222,7 @@ function openHelp() {
   const K = [["j / k", "Move down / up in the focused pane"], ["↵", "Open the highlighted item"], ["Esc", "Close detail / dialogs"], ["/", "Search incidents"],
     ["1", "Incidents"], ["2", "Map"], ["3", "Radio"], ["4", "Units"], ["5", "Air"], ["6", "Detail"], ["7", "River timeline"], ["r", "Move River: strip → Units → Air → Radio → off"],
     ["← / →", "Pan River back / forward (River focused)"], ["0", "River back to now"], ["{ / }", "River window shorter / longer"], [".", "Jump to a place on the map"],
-    ["l", "Listen live"], ["f", "Follow live"], ["p", "Play highlighted call"], ["w", "Words on / off"], ["g", "Fit map to region"], ["R", "Radar on / off (1–24 h loop)"], ["t", "Light / dark"],
+    ["l", "Listen live"], ["f", "Follow live"], ["p", "Play highlighted call"], ["w", "Words on / off"], ["g", "Fit map to region"], ["c", "CB radio activity / listen live"], ["R", "Radar on / off (1–24 h loop)"], ["t", "Light / dark"],
     ["[ / ]", "Incident list window shorter / longer"], ["⌘K", "Command palette"]];
   modal(`<h2>Keyboard</h2><p>Everything here can be driven from the keyboard. Panes are numbered by their key; selecting an incident highlights its units, radio, River bar and the aircraft over it in every pane.</p>
     <div class="keygrid">${K.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>
@@ -1376,6 +1440,13 @@ function bind() {
     S.playQueue = tl.slice(1); S.playing = null; play(tl[0]);
   };
   $("#btn-listen").onclick = () => setListen(!S.listening);
+  $("#btn-cb").onclick = () => { renderCB(); loadCB(); };
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-cb],[data-cbplay]"); if (!t) return;
+    if (t.dataset.cb === "live") cbLive();
+    else if (t.dataset.cb === "stop") cbStop();
+    else if (t.dataset.cbplay) { const c = (CB.d?.recent || []).find((x) => String(x.id) === t.dataset.cbplay); if (c) { if (CB.live) cbStop(); play(c); } }
+  });
   $("#btn-follow").onclick = () => setFollow(!S.follow);
   $("#btn-theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   $("#btn-help").onclick = openHelp;
@@ -1467,6 +1538,7 @@ function onKey(e) {
   if (k === "f") return setFollow(!S.follow);
   if (k === "t") return setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   if (k === "g") return fitRegion();
+  if (k === "c") { renderCB(); return loadCB(); }
   if (k === "R") { S.layers.radar = !S.layers.radar; store.set("layers", S.layers); renderFilterBar(); return toggleRadar(S.layers.radar); }
   if (k === "w") return $("#detail-words").click();
   if (k === "p") { const c = S.focus === "radio" ? visibleRadio()[S.cur.radio] : (S.detail?.timeline || []).find((x) => x.audio); return play(c); }
@@ -1517,6 +1589,7 @@ async function boot() {
   renderFilterBar(); bind(); initResize(); initMap();
   if (S.layers.cams) toggleCams(true);
   if (S.layers.radar) toggleRadar(true);
+  loadCB();
   placeRiver(S.riverAt, true);
   focusPane("queue");
   api("/api/live/codes").then((d) => { S.codes = d.items || []; }).catch(() => {});
@@ -1533,6 +1606,7 @@ async function boot() {
   every(60000, loadPulse);
   every(30000, presence);
   every(600000, loadWeather);
+  every(30000, loadCB);
   every(30000, () => { if (S.sel?.type === "incident") loadDetail({ pan: false }); });
 }
 boot();

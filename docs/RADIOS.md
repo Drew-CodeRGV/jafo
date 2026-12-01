@@ -7,7 +7,7 @@ Status as of **2026-11-30** for the McAllen station (`jafo.local`, Raspberry Pi 
 | Radio | Antenna | Job | Program | Status |
 |---|---|---|---|---|
 | **Airspy R2** (USB `1d50:60a1`) | Discone feed | LRGVRRS P25 trunked system (city/county police, fire, EMS) only | `jafo-recorder` (trunk-recorder, `~/jafo-data/config/config.json`) | Running |
-| **HackRF One** (USB `1d50:6089`, serial `…909864c82c8257cf`) | Discone feed (via splitter) | **Band-hopper:** McAllen ISD Police (home on school days) ⇄ RGV railroad (home otherwise) ⇄ GMRS/FRS + UHF business | `jafo-recorder-hop` (second trunk-recorder, driven by `pi/services/sdr_hop.py`) | Running (added 2026-11-30) |
+| **HackRF One** (USB `1d50:6089`, serial `…909864c82c8257cf`) | Rooftop discone (via splitter) | **Band-hopper:** McAllen ISD Police (home on school days) ⇄ RGV railroad (home otherwise) ⇄ GMRS/FRS + UHF business ⇄ CB (AM) | `jafo-recorder-hop` (second trunk-recorder, driven by `pi/services/sdr_hop.py`) | Running (added 2026-11-30) |
 | **RTL-SDR** (USB `0bda:2838`, serial `NOAA01`) | Shared feed | ADS-B 1090 MHz ⇄ ACARS ~131 MHz, smart time-share; NOAA on demand | `readsb`, `jafo-acars`, `jafo-noaa`, run by `jafo-sdr-timeshare` | Running |
 
 All recorded calls go through the normal pipeline: processor (voice-activity filter, Opus) → Groq transcription → upload → hub enricher → jafo.live.
@@ -50,6 +50,33 @@ The HackRF runs its **own** trunk-recorder instance, so hopping never interrupts
   - Watch whether the enricher turns walkie-talkie chatter into bogus incidents.
 - **History:** UHF business was tried once before (Oct 13, 672 recordings), and nothing useful reached the hub. Much business radio is now digital (DMR/NXDN) or encrypted, which an analog FM recorder can't decode.
 
+### CB radio (AM) and private traffic
+
+- **The CB band** (`cb`, `kind: "am"`) runs **RTLSDR-Airband**, not trunk-recorder, because trunk-recorder only demodulates FM. It was built from source into `/usr/local/bin/rtl_airband` (v7.0.1, SoapySDR plus NFM; source in `~/src/RTLSDR-Airband`).
+  - Settings: center 27.195 MHz (between channels 19 and 20) at 2.4 MS/s, all 40 channels AM (`config/cb-channels.csv`, talkgroups 927001–927040). Gain `AMP=14,LNA=24,VGA=30`.
+  - Each transmission becomes an MP3 in `~/jafo-data/am-raw/`. The hopper's AM adapter thread turns each one into a 16 kHz WAV plus a trunk-recorder-style JSON in `recordings/cb/…`, so jafo-processor treats it like any call: speech filter, transcription, upload.
+  - Channels 36–40 are mostly sideband (SSB), which AM decoding can't make intelligible.
+- **Private category:** CB, GMRS/FRS and business channels are named **`Private · …`** (for example "Private · CB 19", "Private · GMRS 20").
+  - The hub enricher (`incidents.enrich_call`) gives any `Private…` call a plain one-line summary from the transcript. It never creates incidents or units from these calls and makes no LLM call.
+  - The transcripts are shown publicly (PII-scrubbed at display), per Drew's choice.
+- **Live listening:**
+  - `rtl_airband` also mixes all CB channels into a live MP3 stream sent to **Icecast** on the Pi (`icecast2`, port **8001**, mount `/cb.mp3`, max 8 listeners). The source password is in `~/jafo-data/config/icecast-source.secret`; the admin password is only in `/etc/icecast2/icecast.xml`.
+  - The stream only exists while the HackRF is on CB.
+- **Hold:** the hopper has a small control API on `:8755`, guarded by the `X-Jafo-Hop-Secret` header = `JAFO_HOP_SECRET`, which is set in both the Pi and hub `.env`.
+  - `GET /state` returns the current state.
+  - `POST /hold {"band":"cb","minutes":15}` holds a band; `minutes: 0` releases it.
+  - A hold makes the hopper jump to that band and stay until it expires.
+- **On jafo.live:**
+  - `/api/live/cb` (public) returns CB counts for the last 10 and 60 minutes, a heat level (quiet / warm / hot), per-channel counts, the 25 most recent CB calls, and the HackRF's current band.
+  - `POST /api/live/cb/listen` (admin) holds CB for 15 minutes; `{"stop":true}` releases it.
+  - `/api/live/cb/stream` (admin) relays the Pi's Icecast over Tailscale, two listeners at most.
+  - Hub env: `JAFO_HOP_CONTROL_URL=http://100.66.142.15:8755`, `JAFO_CB_STREAM_URL=http://100.66.142.15:8001/cb.mp3`, `JAFO_HOP_SECRET`.
+  - On the station itself (jafo.local), the same two routes talk to the local hopper and redirect to `http://jafo.local:8001/cb.mp3`.
+- **Console:**
+  - The **CB chip** in the top bar (key `c`) shows transmissions in the last 10 minutes. Grey means quiet, amber means warm (1 or more), and pulsing red means hot (5 or more).
+  - The chip's panel shows busy channels and recent clips with play buttons.
+  - The panel's **Listen live** button holds CB, starts the stream about 6 seconds later (retrying while the HackRF switches), and renews the hold every 10 minutes while it plays. **Stop** releases it.
+
 ## 3. RTL-SDR: ADS-B / ACARS / NOAA
 
 - **Smart time-share:** `jafo-sdr-timeshare`, with `JAFO_TIMESHARE=45:10` (ADS-B seconds : ACARS seconds) and `JAFO_TIMESHARE_SMART=1`. It skips ACARS when no airliners are in range below FL250.
@@ -90,6 +117,13 @@ top -o %CPU                                        # trunk-recorder x2 are the b
 
 ## Planned / ideas (not done)
 
+- **Setup wizard and radio planner (Drew's request, 2026-11-30):**
+  - Detect plugged-in radios by USB ID and serial, and ask once which antenna each has.
+  - Tell the owner what they can listen to with that hardware in their area, with recommendations.
+  - Let them pick jobs: P25 system, ADS-B, ACARS, rail, school PD, GMRS/business, CB, NOAA and so on. Support for each is built in.
+  - Assign jobs to radios within a processor and heat budget, calibrate (RTL frequency drift from the P25 control channel, gains), write all configs with backups, and roll back automatically if P25 stops decoding.
+  - Re-run on boot, on USB hotplug, and after relocate.py.
+  - This replaces `detect-sdrs.sh` profile picking.
 - **Fourth radio: RTL-SDR with its own antenna.** Waiting on a cable run so it gets a proper antenna instead of an indoor whip.
   - Best use: **ADS-B full time** (6.9 cm 1090 MHz whip, or a 1090 antenna with a filter). The antenna-fed RTL would then do **ACARS full time**, ending the time-share. VDL2 (`dumpvdl2`) could follow.
   - Run all four radios from a **powered USB hub**.

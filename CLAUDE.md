@@ -315,6 +315,11 @@ Gotchas:
   heat guard (`JAFO_HOP_HOT_STAY` 80 C / `JAFO_HOP_HOT_HOME` 83 C). Needs `kernel.shmmni=32768`.
   GMRS/business calls are public on jafo.live by Drew's choice. RTL = ADS-B/ACARS time-share.
   Conventional TGs use 90xxx+ (low numbers collide). `scripts/add-rail-rtl.sh` = unused alternative.
+  **CB** is a 4th hop band (`kind: "am"`) run by RTLSDR-Airband (trunk-recorder can't do AM): MP3 per
+  transmission -> AM adapter thread in sdr_hop -> WAV+JSON for the processor (TGs 927001-40). Live mix ->
+  Pi icecast :8001/cb.mp3; hub `/api/live/cb` (activity), admin `/api/live/cb/listen` (holds the HackRF on
+  CB via the hopper's control API :8755, `JAFO_HOP_SECRET`) and `/api/live/cb/stream` (proxy). Console
+  CB chip (key c). Channels named `Private · …` (CB, GMRS, business) skip the LLM and never make incidents.
 - **Weather radar (all maps):** hub-only `pi/services/radar_cache.py` (`jafo-radar.timer`, every
   5 min, units in `pi/systemd/`, install on the hub only) saves one 1024² web-mercator PNG per region
   per 5-min NEXRAD scan from IEM's time-enabled WMS (`n0q-t.cgi`, layer `nexrad-n0q-wmst`) into

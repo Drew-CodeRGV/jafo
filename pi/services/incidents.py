@@ -834,6 +834,17 @@ def enrich_call(conn, client, call) -> int | None:
     region = load_region(conn, call["region_id"])
     transcript = (call["transcript"] or "").strip()
     srcs = _call_srcs(call["metadata_json"])
+    # Private radio (CB, GMRS/FRS, business): published as-is (PII-scrubbed at display), never
+    # turned into incidents, no LLM spend. Channel names are "Private · …" (config/*-channels.csv).
+    if (call["talkgroup_tag"] or "").startswith("Private"):
+        line = re.sub(r"\s+", " ", transcript)[:160] or "No speech."
+        res = {"chatter": True, "type": "Private radio", "kind": "other", "service": "other",
+               "severity": "low", "call_line": line,
+               "speakers": [{"who": "?", "text": transcript}] if transcript else [],
+               "self_id": None, "redact": [], "codes": [], "units": [],
+               "location": {}, "incident": {"action": "none", "id": None}, "notable": "none", "sensitive": False,
+               "incident_title": None, "incident_summary": None, "people": [], "vehicles": []}
+        return apply_result(conn, call, region, res, [], [])
     if len(transcript) < 4 or TRIVIAL_RE.match(transcript):
         res = {"chatter": True, "type": "Radio Chatter", "kind": "other", "service": "other",
                "severity": "low", "call_line": "Acknowledgement." if transcript else "No speech.",

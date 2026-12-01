@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,75..100,400..800;1,75..100,800..900&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="/static/pro.css?v=6">
+<link rel="stylesheet" href="/static/pro.css?v=8">
 <script>
   try { const t = localStorage.getItem("jafo.pro.theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
   window.JAFO_LIVE = {
@@ -81,6 +81,9 @@
   <div class="topright">
     <button type="button" class="tbtn wx" id="wx" title="Weather" hidden></button>
     <span class="tstat" id="watching" title="People watching now"><b id="watching-n">1</b> watching</span>
+    <button type="button" class="tbtn cbchip" id="btn-cb" data-heat="quiet" title="CB radio activity (c)" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M7 21h10a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z"/><path d="M9 7 15 2"/><circle cx="12" cy="14" r="3"/></svg><span>CB</span><b id="cb-n">–</b><i class="cb-live">LIVE</i>
+    </button>
     <button type="button" class="tbtn" id="btn-listen" title="Listen live (l)" aria-pressed="false">
       <svg viewBox="0 0 24 24" class="ico"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span>Listen</span><kbd>L</kbd>
     </button>
@@ -266,7 +269,7 @@
 <script src="/static/acprofile.js?v=1"></script>
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/radar.js?v=2"></script>
-<script src="/static/pro.js?v=5"></script>
+<script src="/static/pro.js?v=7"></script>
 <script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

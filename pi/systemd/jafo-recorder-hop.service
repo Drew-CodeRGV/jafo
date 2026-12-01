@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 User=pi
 WorkingDirectory=/home/pi/jafo-data
+EnvironmentFile=-/home/pi/jafo/.env
 Environment=JAFO_DATA_DIR=/home/pi/jafo-data
 ExecStart=/home/pi/jafo-data/venv-services/bin/python /home/pi/jafo/pi/services/sdr_hop.py
 Nice=-2

@@ -48,6 +48,21 @@
       "quiet": 180,
       "max_dwell": 3600,
       "_comment": "856.0375 tac + 857.2125 dispatch. 2.4 MS/s: the HackRF filter passes ~+/-0.875 MHz, enough for both, and it's cheap."
+    },
+    {
+      "name": "cb",
+      "kind": "am",
+      "shortName": "cb",
+      "label": "CB radio (AM, 40 ch)",
+      "center": 27195000,
+      "rate": 2400000,
+      "soapy": "driver=hackrf",
+      "soapy_gain": "AMP=14,LNA=24,VGA=30",
+      "channelFile": "cb-channels.csv",
+      "min_dwell": 180,
+      "quiet": 90,
+      "max_dwell": 900,
+      "_comment": "Runs RTLSDR-Airband (AM) instead of trunk-recorder. Center sits between ch 19 (27.185) and ch 20 (27.205) to keep the HackRF DC spike off a channel. Live mix -> local icecast /cb.mp3."
     }
   ],
   "home_schedule": [

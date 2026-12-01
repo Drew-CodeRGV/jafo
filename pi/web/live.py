@@ -1243,6 +1243,107 @@ def _nws(url: str, ttl: int):
     return data
 
 
+# ----------------------------------------------------------------------------- CB radio
+# CB (27 MHz AM) is one band of the Pi's HackRF hopper (pi/services/sdr_hop.py). Calls arrive as
+# talkgroups 927001-927040 tagged "Private · CB n". /api/live/cb = activity for the Console chip;
+# admins can make the HackRF sit on CB and hear it live (Pi icecast, proxied over Tailscale).
+CB_TG = (927001, 927040)
+_HOP_URL = os.environ.get("JAFO_HOP_CONTROL_URL", "").rstrip("/")
+_HOP_SECRET = os.environ.get("JAFO_HOP_SECRET", "")
+_CB_STREAM = os.environ.get("JAFO_CB_STREAM_URL", "")
+_hop_cache = {"at": 0.0, "v": None}
+_cb_streams = [0]
+
+
+def _hop_state():
+    if not (_HOP_URL and _HOP_SECRET):
+        return None
+    if time.time() - _hop_cache["at"] < 10:
+        return _hop_cache["v"]
+    try:
+        v = requests.get(_HOP_URL + "/state", headers={"X-Jafo-Hop-Secret": _HOP_SECRET}, timeout=3).json()
+    except (requests.RequestException, ValueError):
+        v = None
+    _hop_cache.update(at=time.time(), v=v)
+    return v
+
+
+@bp.route("/api/live/cb")
+def api_cb():
+    owner = _owner()
+    conn = _db()
+    r = _region(conn, request.args.get("region"))
+    now = int(time.time())
+    base = "c.region_id IS ? AND c.talkgroup BETWEEN ? AND ?"
+    args = [r.get("id"), *CB_TG]
+    n10 = conn.execute(f"SELECT COUNT(*) FROM calls c WHERE {base} AND c.start_time > ?", (*args, now - 600)).fetchone()[0]
+    n60 = conn.execute(f"SELECT COUNT(*) FROM calls c WHERE {base} AND c.start_time > ?", (*args, now - 3600)).fetchone()[0]
+    chans = [{"ch": tg - 927000, "n": n, "last": last} for tg, n, last in conn.execute(
+        f"SELECT c.talkgroup, COUNT(*), MAX(c.start_time) FROM calls c WHERE {base} AND c.start_time > ? "
+        "GROUP BY c.talkgroup ORDER BY 2 DESC", (*args, now - 3600))]
+    rows = conn.execute(f"SELECT {CALL_COLS} FROM calls c WHERE {base} AND c.enriched_v2_at IS NOT NULL "
+                        "ORDER BY c.start_time DESC LIMIT 25", args).fetchall()
+    last = conn.execute(f"SELECT MAX(c.start_time) FROM calls c WHERE {base}", args).fetchone()[0]
+    conn.close()
+    hop = _hop_state() or {}
+    on_cb = hop.get("band") == "cb"
+    heat = "hot" if n10 >= 5 else "warm" if n10 >= 1 or n60 >= 5 else "quiet"
+    return jsonify({
+        "calls_10m": n10, "calls_60m": n60, "last_at": last, "heat": heat, "channels": chans,
+        "recent": [_call_public(x, owner) for x in rows],
+        "radio": {"on_cb": on_cb, "band": hop.get("label") or hop.get("band"), "since": hop.get("since"),
+                  "hold_until": (hop.get("hold") or {}).get("until") if hop.get("hold") else None} if hop else None,
+        "can_listen": bool(A._admin_ok(request) and _CB_STREAM and _HOP_URL),
+    })
+
+
+@bp.route("/api/live/cb/listen", methods=["POST"])
+def api_cb_listen():
+    if not A._admin_ok(request):
+        return jsonify({"error": "unauthorized"}), 401
+    if not (_HOP_URL and _HOP_SECRET):
+        return jsonify({"error": "radio control not configured"}), 503
+    mins = 0 if (request.get_json(silent=True) or {}).get("stop") else 15
+    try:
+        r = requests.post(_HOP_URL + "/hold", json={"band": "cb", "minutes": mins},
+                          headers={"X-Jafo-Hop-Secret": _HOP_SECRET}, timeout=5)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        return jsonify({"error": f"couldn't reach the station: {e.__class__.__name__}"}), 502
+    _hop_cache["at"] = 0
+    return jsonify({"ok": True, "minutes": mins, "stream": "/api/live/cb/stream"})
+
+
+@bp.route("/api/live/cb/stream")
+def api_cb_stream():
+    from flask import Response, stream_with_context
+    if not A._admin_ok(request):
+        abort(401)
+    if not _CB_STREAM:
+        abort(503)
+    if _cb_streams[0] >= 2:                     # gunicorn has 4 threads; keep 2 for everything else
+        return jsonify({"error": "already 2 listeners"}), 429
+    try:
+        up = requests.get(_CB_STREAM, stream=True, timeout=(5, 30))
+        up.raise_for_status()
+    except requests.RequestException:
+        return jsonify({"error": "stream not available (is the radio on CB yet?)"}), 503
+
+    def gen():
+        _cb_streams[0] += 1
+        try:
+            for chunk in up.iter_content(4096):
+                if chunk:
+                    yield chunk
+        finally:
+            _cb_streams[0] -= 1
+            up.close()
+    resp = Response(stream_with_context(gen()), mimetype="audio/mpeg")
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Accel-Buffering"] = "no"
+    return resp
+
+
 # ----------------------------------------------------------------------------- radar
 # Frames come from the hub's rolling cache (pi/services/radar_cache.py, jafo-radar.timer):
 # DATA_DIR/radar/<region>/<YYYYmmddHHMM>.png, one per 5-min NEXRAD scan, kept 24 h.
