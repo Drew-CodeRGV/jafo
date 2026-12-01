@@ -824,3 +824,14 @@ body:not([data-river="strip"]) .grid > .strip-split { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* radar player (Leaflet control, bottom-left of the map) */
+.radar-ctl { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 10px; background: var(--pane); color: var(--text); border: 1px solid var(--line); box-shadow: 0 6px 18px -8px rgba(0,0,0,.45); font: 500 12px var(--mono); }
+.radar-ctl .rd-play { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; font-size: 11px; }
+.radar-ctl input[type=range] { width: 150px; accent-color: var(--brand); }
+.radar-ctl .rd-lab { display: grid; line-height: 1.15; min-width: 70px; }
+.radar-ctl .rd-ago { color: var(--text-3); font-size: 11px; }
+.radar-ctl .rd-key { display: grid; grid-template-columns: auto auto; gap: 0 6px; font-size: 9.5px; color: var(--text-3); }
+.radar-ctl .rd-key i { grid-column: 1 / -1; display: block; width: 76px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #04e9e7, #019ff4, #02fd02, #01c501, #fdf802, #fd9500, #fd0000, #bc0000, #f800fd); }
+.radar-ctl .rd-key small:last-child { text-align: right; }
+@media (max-width: 760px) { .radar-ctl .rd-key { display: none; } .radar-ctl input[type=range] { width: 110px; } }

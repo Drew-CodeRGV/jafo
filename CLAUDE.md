@@ -305,6 +305,10 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
+- **Console radar:** Map pane "Radar" button (or `Shift+R`) loops the last hour of NWS NEXRAD
+  base reflectivity: 12 IEM tile layers (`nexrad-n0q-900913`, `-m05m` … `-m55m`) in a `radar` pane,
+  pre-loaded at opacity 0 and cycled; latest scan time from IEM `n0q_0.json`; rebuilt every 5 min.
+  Browser fetches IEM directly (no key, US only) — no Pi/hub load. Code: `RADAR` block in `static/pro.js`.
 - **Installable app (PWA):** manifest `/live/manifest.webmanifest?region=` (push.py: icons
   `static/pwa-{192,512,maskable-512}.png`, `apple-touch-icon.png`, shortcuts), SW `/live/sw.js`
   (push + offline page for navigations only, no caching). `static/pwa-install.js` (on Briefing, map,

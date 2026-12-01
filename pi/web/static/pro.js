@@ -222,6 +222,7 @@ function initMap() {
   map.setView([RBOX.default_lat || 26.2, RBOX.default_lng || -98.2], RBOX.default_zoom || 10);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, subdomains: "abc", className: "basemap-tiles",
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  map.createPane("radar").style.zIndex = 420;
   map.createPane("trails").style.zIndex = 440;
   map.createPane("air").style.zIndex = 600;
   map.createPane("units").style.zIndex = 620;
@@ -328,6 +329,81 @@ function renderAirMap() {
     m.addTo(airLayer);
   }
 }
+// ================================================================= RADAR
+// NWS NEXRAD composite (base reflectivity) from the Iowa Environmental Mesonet tile cache:
+// the current scan plus 11 past frames, 5 min apart = the last hour, looped. Free, no key,
+// US only, fetched by the browser straight from IEM (nothing touches the Pi or the hub).
+const IEM = "https://mesonet.agron.iastate.edu";
+const RADAR = { on: false, frames: [], i: 0, timer: null, refresh: null, playing: store.get("radarPlay", true), ctl: null, gen: 0 };
+const RADAR_STEPS = [55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];   // minutes ago, oldest first
+async function toggleRadar(on) {
+  RADAR.on = !!on;
+  if (!on) { radarClear(); if (RADAR.ctl) { RADAR.ctl.remove(); RADAR.ctl = null; } return; }
+  await radarBuild();
+}
+function radarClear() {
+  clearTimeout(RADAR.timer); clearInterval(RADAR.refresh); RADAR.timer = RADAR.refresh = null;
+  RADAR.frames.forEach((f) => map.removeLayer(f.layer)); RADAR.frames = [];
+}
+async function radarBuild() {
+  const gen = ++RADAR.gen;
+  let valid;
+  try {
+    const j = await (await fetch(IEM + "/data/gis/images/4326/USCOMP/n0q_0.json", { cache: "no-store" })).json();
+    valid = Date.parse(j.meta.valid);
+  } catch (e) { valid = NaN; }
+  if (!isFinite(valid)) valid = Math.floor((Date.now() - 6 * 60e3) / 300e3) * 300e3;
+  if (gen !== RADAR.gen || !RADAR.on) return;
+  const old = RADAR.frames;
+  RADAR.frames = RADAR_STEPS.map((m) => {
+    const suf = m ? `-m${String(m).padStart(2, "0")}m` : "";
+    const layer = L.tileLayer(`${IEM}/cache/tile.py/1.0.0/nexrad-n0q-900913${suf}/{z}/{x}/{y}.png?v=${valid / 1000}`, {
+      pane: "radar", opacity: 0, maxNativeZoom: 11, maxZoom: 19, keepBuffer: 1, updateWhenZooming: false,
+      attribution: 'Radar: NWS NEXRAD via <a href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">IEM</a>',
+    }).addTo(map);
+    return { layer, t: (valid - m * 60e3) / 1000, ago: m };
+  });
+  old.forEach((f) => map.removeLayer(f.layer));
+  if (!RADAR.ctl) radarControl();
+  RADAR.i = RADAR.frames.length - 1; radarShow();
+  clearTimeout(RADAR.timer); if (RADAR.playing) RADAR.timer = setTimeout(radarTick, 1500);
+  clearInterval(RADAR.refresh); RADAR.refresh = setInterval(() => { if (!document.hidden) radarBuild(); }, 5 * 60e3);
+}
+function radarShow() {
+  RADAR.frames.forEach((f, j) => f.layer.setOpacity(j === RADAR.i ? 0.7 : 0));
+  const f = RADAR.frames[RADAR.i]; if (!f || !RADAR.ctl) return;
+  const el = RADAR.ctl.getContainer();
+  el.querySelector("input").value = RADAR.i;
+  el.querySelector(".rd-t").textContent = fmtTime(f.t);
+  el.querySelector(".rd-ago").textContent = f.ago ? `${f.ago} min ago` : "latest";
+  el.querySelector(".rd-play").textContent = RADAR.playing ? "❚❚" : "▶";
+  el.querySelector(".rd-play").setAttribute("aria-label", RADAR.playing ? "Pause radar" : "Play radar");
+}
+function radarTick() {
+  if (!RADAR.on || !RADAR.playing) return;
+  RADAR.i = (RADAR.i + 1) % RADAR.frames.length; radarShow();
+  RADAR.timer = setTimeout(radarTick, RADAR.i === RADAR.frames.length - 1 ? 1800 : 450);
+}
+function radarControl() {
+  const C = L.Control.extend({ options: { position: "bottomleft" }, onAdd() {
+    const d = L.DomUtil.create("div", "radar-ctl");
+    d.innerHTML = `<button type="button" class="rd-play" aria-label="Pause radar">❚❚</button>
+      <input type="range" min="0" max="${RADAR_STEPS.length - 1}" step="1" aria-label="Radar frame">
+      <span class="rd-lab"><b class="rd-t"></b><span class="rd-ago"></span></span>
+      <span class="rd-key" title="Light rain → heavy rain / hail"><i></i><small>light</small><small>heavy</small></span>`;
+    L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    d.querySelector(".rd-play").onclick = () => {
+      RADAR.playing = !RADAR.playing; store.set("radarPlay", RADAR.playing); clearTimeout(RADAR.timer);
+      if (RADAR.playing) radarTick(); else radarShow();
+    };
+    d.querySelector("input").oninput = (e) => {
+      RADAR.playing = false; clearTimeout(RADAR.timer); RADAR.i = +e.target.value; radarShow();
+    };
+    return d;
+  } });
+  RADAR.ctl = new C().addTo(map);
+}
+
 async function toggleCams(on) {
   if (!on) { map.removeLayer(camLayer); return; }
   camLayer.addTo(map);
@@ -1150,7 +1226,7 @@ function openHelp() {
   const K = [["j / k", "Move down / up in the focused pane"], ["↵", "Open the highlighted item"], ["Esc", "Close detail / dialogs"], ["/", "Search incidents"],
     ["1", "Incidents"], ["2", "Map"], ["3", "Radio"], ["4", "Units"], ["5", "Air"], ["6", "Detail"], ["7", "River timeline"], ["r", "Move River: strip → Units → Air → Radio → off"],
     ["← / →", "Pan River back / forward (River focused)"], ["0", "River back to now"], ["{ / }", "River window shorter / longer"], [".", "Jump to a place on the map"],
-    ["l", "Listen live"], ["f", "Follow live"], ["p", "Play highlighted call"], ["w", "Words on / off"], ["g", "Fit map to region"], ["t", "Light / dark"],
+    ["l", "Listen live"], ["f", "Follow live"], ["p", "Play highlighted call"], ["w", "Words on / off"], ["g", "Fit map to region"], ["R", "Radar on / off (last hour, animated)"], ["t", "Light / dark"],
     ["[ / ]", "Incident list window shorter / longer"], ["⌘K", "Command palette"]];
   modal(`<h2>Keyboard</h2><p>Everything here can be driven from the keyboard. Panes are numbered by their key; selecting an incident highlights its units, radio, River bar and the aircraft over it in every pane.</p>
     <div class="keygrid">${K.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>
@@ -1340,7 +1416,7 @@ function bind() {
     if (btn.closest("#river-at")) return placeRiver(ds.v);
     if (ds.kind) { const k = ds.kind; S.f.kinds = S.f.kinds.includes(k) ? S.f.kinds.filter((x) => x !== k) : [...S.f.kinds, k]; store.set("filters", S.f); renderFilterBar(); renderQueue(); renderMapIncidents(); renderRiver(); return; }
     if (ds.l) { S.layers[ds.l] = !S.layers[ds.l]; store.set("layers", S.layers); renderFilterBar();
-      if (ds.l === "cams") toggleCams(S.layers.cams); else { renderMapIncidents(); renderMapUnits(); renderAirMap(); } return; }
+      if (ds.l === "cams") toggleCams(S.layers.cams); else if (ds.l === "radar") toggleRadar(S.layers.radar); else { renderMapIncidents(); renderMapUnits(); renderAirMap(); } return; }
     if (ds.m) return focusPane(ds.m);
     if (ds.play) { e.stopPropagation(); return play(findCall(+ds.play)); }
     if (ds.playTl) return play(findCall(+ds.playTl));
@@ -1459,6 +1535,7 @@ function onKey(e) {
   if (k === "f") return setFollow(!S.follow);
   if (k === "t") return setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   if (k === "g") return fitRegion();
+  if (k === "R") { S.layers.radar = !S.layers.radar; store.set("layers", S.layers); renderFilterBar(); return toggleRadar(S.layers.radar); }
   if (k === "w") return $("#detail-words").click();
   if (k === "p") { const c = S.focus === "radio" ? visibleRadio()[S.cur.radio] : (S.detail?.timeline || []).find((x) => x.audio); return play(c); }
   if (k === "[" || k === "]") {
@@ -1506,6 +1583,8 @@ async function boot() {
   setTheme(store.get("theme", "dark") === "light" ? "light" : "dark");
   $("#sb-demo").hidden = !DEMO;
   renderFilterBar(); bind(); initResize(); initMap();
+  if (S.layers.cams) toggleCams(true);
+  if (S.layers.radar) toggleRadar(true);
   placeRiver(S.riverAt, true);
   focusPane("queue");
   api("/api/live/codes").then((d) => { S.codes = d.items || []; }).catch(() => {});
