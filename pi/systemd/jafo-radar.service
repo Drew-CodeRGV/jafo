@@ -1,0 +1,16 @@
+# Hub only (jafo.live): rolling 24 h weather-radar frame cache for every map.
+# Paths are the hub's; never install on a Pi.
+[Unit]
+Description=jafo — radar frame cache (NEXRAD via IEM, rolling 24 h)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/home/ubuntu/jafo/.env
+Environment=JAFO_DATA_DIR=/var/jafo
+ExecStart=/var/jafo/venv-services/bin/python /home/ubuntu/jafo/pi/services/radar_cache.py
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=900

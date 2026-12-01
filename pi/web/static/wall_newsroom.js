@@ -287,6 +287,10 @@ function initMap() {
   map.attributionControl.setPrefix(false);
   dots = L.layerGroup().addTo(map);
   fitRegion(false);
+  // weather radar: add ?radar=1 (or ?radar=4 for a 4 h loop) to the wall URL
+  { const rq = new URLSearchParams(location.search).get("radar");
+    if (rq && rq !== "0" && window.JafoRadar) JafoRadar(map, { region: SLUG, tz: TZ, controls: "mini", position: "topleft", hours: [1, 2, 4, 12, 24].includes(+rq) ? +rq : 2, opacity: 0.6 }).toggle(true); }
+
 }
 function fitRegion(anim) {
   if (!map) return;

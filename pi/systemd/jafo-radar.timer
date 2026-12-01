@@ -1,0 +1,11 @@
+[Unit]
+Description=jafo — refresh the radar frame cache every 5 minutes (hub only)
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:2/5
+AccuracySec=20s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -606,3 +606,6 @@ body.lens-near .minimap-box { display: none; }
 .when button:focus-visible { outline: 2px solid var(--accent, #257de0); outline-offset: 1px; }
 body.span .brief .eyebrow .pulse-dot { background: var(--ink-3, #8a94a6); animation: none; box-shadow: none; }
 @media (max-width: 420px) { .when button { padding: 8px 9px; min-width: 38px; } }
+
+.radar-btn[aria-pressed="true"] { background: #1f6fe0; color: #fff; box-shadow: none; }
+.ringmap .jradar, .bigmap .jradar { margin-bottom: 10px; }

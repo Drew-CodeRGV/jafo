@@ -23,7 +23,7 @@ import statistics
 import threading
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import requests
 from flask import Blueprint, abort, jsonify, redirect, render_template, request
@@ -1241,6 +1241,71 @@ def _nws(url: str, ttl: int):
     with _WX_LOCK:
         _WX_CACHE[url] = (time.time(), data)
     return data
+
+
+# ----------------------------------------------------------------------------- radar
+# Frames come from the hub's rolling cache (pi/services/radar_cache.py, jafo-radar.timer):
+# DATA_DIR/radar/<region>/<YYYYmmddHHMM>.png, one per 5-min NEXRAD scan, kept 24 h.
+RADAR_STEPS = {1: 5, 2: 5, 4: 10, 12: 20, 24: 30}   # loop length (h) -> minutes between frames
+_RADAR_SLUG = re.compile(r"^[a-z0-9_-]{1,40}$")
+_RADAR_STAMP = re.compile(r"^\d{12}$")
+
+
+@bp.route("/api/live/radar")
+def api_radar():
+    conn = _db()
+    r = _region(conn, request.args.get("region"))
+    conn.close()
+    slug = (r or {}).get("slug", "")
+    try:
+        hours = int(request.args.get("hours", "1"))
+    except ValueError:
+        hours = 1
+    hours = hours if hours in RADAR_STEPS else 1
+    d = A.DATA_DIR / "radar" / slug
+    try:
+        meta = json.loads((d / "meta.json").read_text())
+        stamps = sorted(f.stem for f in d.glob("*.png") if _RADAR_STAMP.match(f.stem))
+    except (OSError, ValueError):
+        return jsonify({"ok": False, "frames": [], "error": "no radar cache"}), 200
+    if not stamps:
+        return jsonify({"ok": False, "frames": []})
+    def ts(st):
+        return int(datetime.strptime(st, "%Y%m%d%H%M").replace(tzinfo=timezone.utc).timestamp())
+    latest = ts(stamps[-1])
+    have = {ts(st): st for st in stamps}
+    step = RADAR_STEPS[hours] * 60
+    frames = []
+    t = latest
+    while t > latest - hours * 3600:          # walk back from the newest scan, one frame per step
+        st = have.get(t) or have.get(t - 300) or have.get(t + 300)
+        if st and (not frames or frames[-1]["s"] != st):
+            frames.append({"s": st, "t": ts(st)})
+        t -= step
+    frames.reverse()
+    # absolute: edges (jafo.local) proxy this JSON, and their browsers should fetch images from the hub, not the Pi
+    base = os.environ.get("JAFO_PUBLIC_URL", "https://jafo.live").rstrip("/")
+    for f in frames:
+        f["url"] = f"{base}/api/live/radar/{slug}/{f.pop('s')}.png"
+    resp = jsonify({"ok": True, "region": slug, "hours": hours, "step_min": RADAR_STEPS[hours],
+                    "bounds": meta["bounds"], "latest": latest, "frames": frames,
+                    "attribution": "Radar: NWS NEXRAD via Iowa Environmental Mesonet"})
+    resp.headers["Cache-Control"] = "public, max-age=60"
+    return resp
+
+
+@bp.route("/api/live/radar/<slug>/<stamp>.png")
+def api_radar_img(slug: str, stamp: str):
+    from flask import send_file
+    if not _RADAR_SLUG.match(slug) or not _RADAR_STAMP.match(stamp):
+        abort(404)
+    f = A.DATA_DIR / "radar" / slug / f"{stamp}.png"
+    if not f.is_file():
+        abort(404)
+    resp = send_file(f, mimetype="image/png", max_age=31536000)
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    return resp
 
 
 @bp.route("/api/live/weather")

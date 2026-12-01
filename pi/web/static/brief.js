@@ -830,12 +830,26 @@ function openMap(focusId) {
     big.on("click", () => { $("#ms-card").hidden = true; bigHist.clearLayers(); });
   }
   setTimeout(() => big.invalidateSize(), 30);
+  syncRadar();
   updateMapIncidents(); updateMapAir(); renderLegend();
   if (bigMe) { bigMe.remove(); bigMe = null; }
   const p = S.lens === "near" ? place() : null;
   if (p) bigMe = L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 3, fillColor: css("--home") || "#c46a12", fillOpacity: 1 }).bindTooltip(esc(p.name)).addTo(big);
   if (focusId) { const i = findItem(focusId); if (i?.lat != null) { big.setView([i.lat, i.lng], 15); msIncident(i); } }
 }
+// weather radar (shared static/radar.js; one on/off for both Briefing maps, remembered)
+const bigRadar = { r: null }, ringRadar = { r: null };
+const radarOn = () => { try { return localStorage.getItem("jafo.radar.on") === "1"; } catch (e) { return false; } };
+function syncRadar() {
+  const on = radarOn();
+  document.querySelectorAll(".radar-btn").forEach((b) => b.setAttribute("aria-pressed", on));
+  for (const [x, m] of [[bigRadar, big], [ringRadar, ring]]) {
+    if (!m || !window.JafoRadar) continue;
+    if (!x.r) { if (!on) continue; x.r = JafoRadar(m, { region: CFG.region, tz: TZ, position: "bottomleft" }); }
+    if (x.r.on !== on) x.r.toggle(on);
+  }
+}
+function setRadar(on) { try { localStorage.setItem("jafo.radar.on", on ? "1" : "0"); } catch (e) {} syncRadar(); }
 function closeMap() { $("#mapsheet").hidden = true; document.body.classList.remove("noscroll"); }
 function renderLegend() {
   const n = S.items.filter(passes).length, a = (S.air?.aircraft || []).length;
@@ -966,6 +980,7 @@ function initRing() {
   L.tileLayer(TILE, { subdomains: "abc", maxZoom: 19, className: "basemap-tiles", attribution: ATTR }).addTo(ring);
   ring.createPane("rings"); ring.getPane("rings").style.zIndex = 380;
   ringRings = L.layerGroup().addTo(ring); ringAir = L.layerGroup().addTo(ring); ringInc = L.layerGroup().addTo(ring);
+  setTimeout(syncRadar, 0);
   ring.on("click", (e) => { if (!S.picking) return; setPicking(false); setTemp({ name: "Dropped pin", lat: e.latlng.lat, lng: e.latlng.lng }, true); });
 }
 function drawRing(ns) {
@@ -1289,6 +1304,7 @@ document.addEventListener("click", async (e) => {
     case "locate": locate(); return;
     case "manage": managePlaces(); return;
     case "save-temp": savePrompt(); return;
+    case "radar": setRadar(!radarOn()); return;
     case "pick": closePanel(); setPicking(true); $("#ringbox").scrollIntoView({ behavior: "smooth", block: "center" }); return;
     case "cancel-pick": setPicking(false); return;
     case "focus-find": closePanel(); $("#pq").focus(); return;

@@ -108,6 +108,10 @@ function initMap() {
     ? { maxZoom: 18, tileSize: 512, zoomOffset: -1, attribution: "&copy; OpenStreetMap", keepBuffer: 4 }
     : { maxZoom: 18, attribution: "&copy; OpenStreetMap", keepBuffer: 4 }).addTo(map);
   map.createPane("reticle").style.zIndex = 590;
+  // weather radar: add ?radar=1 (or ?radar=4 for a 4 h loop) to the wall URL
+  { const rq = new URLSearchParams(location.search).get("radar");
+    if (rq && rq !== "0" && window.JafoRadar) JafoRadar(map, { region: REGION, tz: TZ, controls: "mini", position: "topleft", dark: true, hours: [1, 2, 4, 12, 24].includes(+rq) ? +rq : 2, opacity: 0.6 }).toggle(true); }
+
   map.createPane("ghosts").style.zIndex = 450;
   alertLayer = L.layerGroup().addTo(map);
   ghostLayer = L.layerGroup().addTo(map);

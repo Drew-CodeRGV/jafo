@@ -305,10 +305,17 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
-- **Console radar:** Map pane "Radar" button (or `Shift+R`) loops the last hour of NWS NEXRAD
-  base reflectivity: 12 IEM tile layers (`nexrad-n0q-900913`, `-m05m` … `-m55m`) in a `radar` pane,
-  pre-loaded at opacity 0 and cycled; latest scan time from IEM `n0q_0.json`; rebuilt every 5 min.
-  Browser fetches IEM directly (no key, US only) — no Pi/hub load. Code: `RADAR` block in `static/pro.js`.
+- **Weather radar (all maps):** hub-only `pi/services/radar_cache.py` (`jafo-radar.timer`, every
+  5 min, units in `pi/systemd/`, install on the hub only) saves one 1024² web-mercator PNG per region
+  per 5-min NEXRAD scan from IEM's time-enabled WMS (`n0q-t.cgi`, layer `nexrad-n0q-wmst`) into
+  `DATA_DIR/radar/<region>/<YYYYmmddHHMM>.png` + `meta.json` (bounds, ~400 km box), keeps
+  `JAFO_RADAR_HOURS` (24), backfills gaps, prunes the rest (~15–40 MB per region).
+  `/api/live/radar?region=&hours=1|2|4|12|24` returns sampled frames (5/5/10/20/30 min apart) with
+  absolute `JAFO_PUBLIC_URL` image URLs (`/api/live/radar/<slug>/<stamp>.png`, immutable), so edges
+  proxy only the JSON and browsers pull images from the hub. `static/radar.js` (`JafoRadar(map, opts)`)
+  draws them as image overlays with play/pause, 1–24 h buttons, scrubber and legend. Used by Console
+  (Radar layer, `Shift+R`), full map (Radar toggle), Briefing map sheet + Near-me map (Radar button,
+  `jafo.radar.on` shared), and walls via `?radar=1` (or `?radar=4` etc., mini label).
 - **Installable app (PWA):** manifest `/live/manifest.webmanifest?region=` (push.py: icons
   `static/pwa-{192,512,maskable-512}.png`, `apple-touch-icon.png`, shortcuts), SW `/live/sw.js`
   (push + offline page for navigations only, no caching). `static/pwa-install.js` (on Briefing, map,

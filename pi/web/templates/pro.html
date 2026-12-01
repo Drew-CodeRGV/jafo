@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,75..100,400..800;1,75..100,800..900&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="/static/pro.css?v=5">
+<link rel="stylesheet" href="/static/pro.css?v=6">
 <script>
   try { const t = localStorage.getItem("jafo.pro.theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
   window.JAFO_LIVE = {
@@ -154,7 +154,7 @@
           <button type="button" data-l="units" aria-pressed="true">Units</button>
           <button type="button" data-l="air" aria-pressed="true">Aircraft</button>
           <button type="button" data-l="cams" aria-pressed="false">Cameras</button>
-          <button type="button" data-l="radar" aria-pressed="false" title="Weather radar, last hour (R)">Radar</button>
+          <button type="button" data-l="radar" aria-pressed="false" title="Weather radar, 1–24 h loop (Shift+R)">Radar</button>
         </div>
         <button type="button" class="chipbtn" id="map-fit" title="Fit region (g)">Fit</button>
       </header>
@@ -265,7 +265,8 @@
 
 <script src="/static/acprofile.js?v=1"></script>
 <script src="/static/listeners.js?v=2"></script>
-<script src="/static/pro.js?v=4"></script>
+<script src="/static/radar.js?v=2"></script>
+<script src="/static/pro.js?v=5"></script>
 <script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

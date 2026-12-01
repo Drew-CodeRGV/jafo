@@ -796,13 +796,9 @@ async function toggleLayer(name, on) {
   if (name === "aircraft") renderAirMap();
   if (name === "warnings") loadWeather();
   if (name === "radar") {
-    if (on) {
-      try {
-        const j = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json();
-        const fr = j.radar.past[j.radar.past.length - 1];
-        radarLayer = L.tileLayer(`${j.host}${fr.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.6, attribution: "Radar &copy; RainViewer" }).addTo(map);
-      } catch (e) { toast("Radar unavailable"); }
-    } else if (radarLayer) { radarLayer.remove(); radarLayer = null; }
+    if (!window.JafoRadar) return;
+    if (!radarLayer) radarLayer = JafoRadar(map, { region: CFG.region, tz: TZ, position: innerWidth <= 760 ? "topleft" : "bottomleft" });
+    radarLayer.toggle(on);
   }
   if (name === "heat") {
     if (on) {
