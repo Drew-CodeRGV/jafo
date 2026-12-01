@@ -1,0 +1,6 @@
+TG Number,Frequency,Tone,Alpha Tag,Description,Tag,Category
+90801,851012500,0,8CALL90,800 MHz national interop calling (8CALL90),Interop,Interop - 800 MHz
+90802,851512500,0,8TAC91,800 MHz national interop tactical (8TAC91),Interop,Interop - 800 MHz
+90803,852012500,0,8TAC92,800 MHz national interop tactical (8TAC92),Interop,Interop - 800 MHz
+90804,852512500,0,8TAC93,800 MHz national interop tactical (8TAC93),Interop,Interop - 800 MHz
+90805,853012500,0,8TAC94,800 MHz national interop tactical (8TAC94),Interop,Interop - 800 MHz

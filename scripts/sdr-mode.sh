@@ -56,6 +56,9 @@ case "$mode" in
     echo "→ NOAA mode (RTL → 162.400 MHz SAME alerts)."
     ;;
   voice)
+    if grep -q '"rtl=JAFORAIL"' "$DATA/config.json" 2>/dev/null; then
+      echo "Rail has its own RTL now (scripts/add-rail-rtl.sh): it's always on. Nothing to switch."; exit 0
+    fi
     pause_timeshare; stop_all_rtl; sleep 1
     [ -f "$BAK" ] || cp "$DATA/config.json" "$BAK"
     cp "$REPO/config/profiles/airspy-p25-rtl-rail.json" "$DATA/config.json"

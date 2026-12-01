@@ -305,6 +305,14 @@ Gotchas:
   message. Frontends render it via `window.acarsHuman(m)` with raw text in a
   `<details>`. Add new airline formats in `_humanize` and test with real rows
   from `acars_messages`.
+- **Extra channels (Pi):** the Airspy also records the 800 MHz national interop channels (8CALL90,
+  8TAC91-94) as an analog conventional system `interop` (`config/interop-800-channels.csv` →
+  `jafo-data/config/`, TGs 90801-90805, `analogRecorders: 5` on the Airspy source; ~+6% of a core).
+  A second RTL for railroad voice full time is set up by `scripts/add-rail-rtl.sh` (gives the new
+  dongle serial JAFORAIL, points readsb/acarsdec/NOAA at the sky dongle by serial, adds source
+  `rtl=JAFORAIL` + system `rgvrail` from `config/rail-channels-rgv.csv`, TGs 90161-90166; `--undo`).
+  Conventional TG numbers live in the 90xxx range because low numbers collide with other systems.
+  relocate.py / profile copies rewrite config.json, so re-add these after a relocation.
 - **Weather radar (all maps):** hub-only `pi/services/radar_cache.py` (`jafo-radar.timer`, every
   5 min, units in `pi/systemd/`, install on the hub only) saves one 1024² web-mercator PNG per region
   per 5-min NEXRAD scan from IEM's time-enabled WMS (`n0q-t.cgi`, layer `nexrad-n0q-wmst`) into
