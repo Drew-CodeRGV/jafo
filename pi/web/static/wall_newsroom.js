@@ -3,7 +3,10 @@
    rotating every 20 s among the top three; secondary cards; locator map;
    "On the radio" wire; footer with the day's numbers + weather.
    Zero interaction. Polls; keeps last good data on failure. ?demo=1 treats the
-   last 24 h of incidents as active. ?theme=dark for the dark sheet. */
+   last 24 h of incidents as active. ?theme=dark for the dark sheet.
+   Only NEWS stories (static/newsworthy.js: serious crimes, working fires, major crashes, pursuits,
+   hazards, closures) lead or get cards; routine EMS calls, alarms and traffic stops stay on the
+   live map. ?all=1 shows every incident like before. */
 (() => {
 "use strict";
 const CFG = window.NEWSROOM || {};
@@ -13,6 +16,19 @@ const Q = new URLSearchParams(location.search);
 const DEMO = Q.get("demo") === "1";
 const ROT_MS = Math.max(4, +Q.get("rot") || 20) * 1000;   // ?rot=<seconds> to tune rotation
 const LEADS_MAX = 3, CARDS_MAX = 4, WIRE_MAX = 16;
+const ALL = Q.get("all") === "1";
+const isNews = (it) => ALL || !window.jafoNews || window.jafoNews(it).news;
+// wire: police / fire / sheriff channels only (no transit, public works, airport, private radio);
+// EMS and medical lines only when they belong to a major story
+const SAFETY_CH = /\b(PD|FD|SO|EMS|DPS|Police|Fire|Sheriff|Const\w*|Disp\w*|Rescue|Interop|Tac)\b/i;
+const wireOk = (c) => {
+  if (ALL) return true;
+  const ch = c.channel || "";
+  if (/^Private/.test(ch) || !SAFETY_CH.test(ch)) return false;
+  if (c.incident && !isNews(c.incident) && c.incident.kind === "medical") return false;
+  if (c.service === "ems" && !(c.incident && isNews(c.incident))) return false;
+  return true;
+};
 
 // ---------------------------------------------------------------- shared vocabulary (from live.js)
 const KIND_ICON = {
@@ -103,9 +119,9 @@ function pools() {
   let active;
   if (DEMO) active = S.list24.slice();
   else active = (S.pulse?.active || []).slice();
-  active.sort(rank);
   const activeIds = new Set(active.map((a) => a.id));
-  const earlier = S.list24.filter((i) => !activeIds.has(i.id) && isEnded(i)).sort(rank);
+  active = active.filter(isNews).sort(rank);
+  const earlier = S.list24.filter((i) => !activeIds.has(i.id) && isEnded(i) && isNews(i)).sort(rank);
   return { active, earlier };
 }
 function pickLeads() {
@@ -184,7 +200,7 @@ function leadHTML(brief, d, idx, total) {
       ${ended ? `<span class="ended">Ended</span>` : `<span class="st">${esc(STATUS[stat(it)] || stat(it) || "")}</span>`}
       ${it.severity === "high" ? `<span class="sev">Serious</span>` : ""}
       ${rot}</div>
-    ${S.quiet ? `<p class="quietnote">No incidents are active on the radio right now. Earlier today:</p>` : ""}
+    ${S.quiet ? `<p class="quietnote">${ALL ? "No incidents are active on the radio right now" : "No major stories developing right now"}. Earlier today:</p>` : ""}
     <h1 class="hl ${hlCls}">${it.sensitive ? `<span class="sens-tag">Sensitive</span> ` : ""}${esc(title)}</h1>
     <div class="deck">${deck.join("")}</div>
     <div class="lp-body k-${k}">
@@ -230,9 +246,10 @@ async function rotate(advance = true) {
   S.leads = leads;
   if (!leads.length) {
     showLeadPage(`<div class="kicker"><span class="st">Front page</span></div>
-      <h1 class="hl">The radio has been quiet today.</h1>
-      <div class="deck"><span class="place">No incidents have been reported in the last 24 hours.</span></div>
-      <div class="lp-body"><p class="summary">Stories appear here as dispatch traffic is heard and written up.</p></div>`);
+      <h1 class="hl">${ALL ? "The radio has been quiet today." : "No major stories in the last 24 hours."}</h1>
+      <div class="deck"><span class="place">${ALL ? "No incidents have been reported in the last 24 hours."
+        : `${S.list24.length} routine call${S.list24.length === 1 ? "" : "s"} (medical, alarms, minor crashes, traffic stops) are on the live map.`}</span></div>
+      <div class="lp-body"><p class="summary">Fires, serious crimes, major crashes, pursuits and road closures lead here as they're heard on the radio.</p></div>`);
     renderCards([], 0); updateMap(null);
     return;
   }
@@ -264,7 +281,7 @@ function renderCards(cards, activeCount) {
       <div class="ct">${c.sensitive ? `<span class="sens-tag">Sensitive</span> ` : ""}${esc(c.title || c.type || "Incident")}</div>
       <div class="cm">${where ? `<b>${esc(where)}</b>` : ""}<span>${esc(when)}</span></div></div>`;
   }).join("");
-  if (!cards.length) html = `<div class="card empty">No other stories in the last 24 hours.</div>`;
+  if (!cards.length) html = `<div class="card empty">No other ${ALL ? "" : "major "}stories in the last 24 hours.</div>`;
   if (html === cardsHtmlCur) return;
   cardsHtmlCur = html;
   const row = $("also-row");
@@ -338,9 +355,9 @@ function updateMap(it) {
 // ---------------------------------------------------------------- wire
 const wireIds = new Set();
 async function loadRadio() {
-  let j = await api("/api/live/radio", { limit: WIRE_MAX, hide_chatter: 1 });
-  if ((j.items || []).length < 5) j = await api("/api/live/radio", { limit: WIRE_MAX });
-  S.radio = (j.items || []).slice().sort((a, b) => b.at - a.at).slice(0, WIRE_MAX);
+  let j = await api("/api/live/radio", { limit: WIRE_MAX * 3, hide_chatter: 1 });
+  if ((j.items || []).filter(wireOk).length < 5) j = await api("/api/live/radio", { limit: WIRE_MAX * 3 });
+  S.radio = (j.items || []).filter(wireOk).sort((a, b) => b.at - a.at).slice(0, WIRE_MAX);
   renderWire();
 }
 function wireItem(c, isNew) {
@@ -383,8 +400,11 @@ function renderLag() {
 function renderFooter() {
   const p = S.pulse; if (!p) return;
   const h = p.headline || {};
-  $("f-today").innerHTML = `<span class="lbl">Incidents · last 24 h</span>
-    <span class="val"><span class="num">${h.opened_24h ?? 0}</span><span class="sub">${h.active ?? 0} active now</span></span>`;
+  const nNews = S.list24.filter(isNews).length;
+  $("f-today").innerHTML = ALL ? `<span class="lbl">Incidents · last 24 h</span>
+    <span class="val"><span class="num">${h.opened_24h ?? 0}</span><span class="sub">${h.active ?? 0} active now</span></span>`
+    : `<span class="lbl">Major stories · last 24 h</span>
+    <span class="val"><span class="num">${nNews}</span><span class="sub">of ${h.opened_24h ?? 0} incidents</span></span>`;
   const a = h.calls_1h ?? 0, b = h.calls_prev_1h ?? 0;
   let delta = "";
   if (b > 0) {
@@ -448,14 +468,16 @@ function tick() {
 
 // ---------------------------------------------------------------- polling
 async function loadPulse() { S.pulse = await api("/api/live/pulse"); renderFooter(); }
-async function loadList() { const j = await api("/api/live/incidents", { window: "24h" }); S.list24 = j.items || []; }
+async function loadList() { const j = await api("/api/live/incidents", { window: "24h" }); S.list24 = j.items || []; renderFooter(); }
 async function loadWx() { try { S.wx = await api("/api/live/weather"); } catch (e) { /* keep last */ } renderWeather(); }
 function every(ms, fn) { const run = async () => { try { await fn(); } catch (e) { /* keep last good data */ } setTimeout(run, ms); }; setTimeout(run, ms); }
 
 async function boot() {
   renderWalls(); tick(); setInterval(tick, 1000);
   initMap();
-  await Promise.allSettled([loadPulse(), loadList(), loadRadio(), loadWx()]);
+  // the radio feed is the slow call: let the front page render without waiting for it
+  loadRadio().catch(() => {});
+  await Promise.allSettled([loadPulse(), loadList(), loadWx()]);
   await rotate(false).catch(() => {});
   scheduleRotation();
   every(15000, async () => { await loadPulse(); await rotate(false); });   // refresh lead in place

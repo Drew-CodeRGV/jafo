@@ -338,6 +338,13 @@ Gotchas:
   prompt on Android, Share → Add to Home Screen steps on iOS, "open in browser" in Instagram/FB
   in-app browsers. `[data-install-app]` links / `window.jafoInstall()` open it on demand. Needs
   HTTPS, so it never shows on jafo.local.
+- **Newsroom wall = news only.** `static/newsworthy.js` (`jafoNews(it)` -> `{score, news, why}`) keeps the
+  newsroom wall to stories a TV station/paper would cover: serious crimes, working fires, major/fatal
+  crashes, pursuits, hazmat/gas leaks/spills, closures, water rescues. Routine EMS (falls, chest pain,
+  lift assists), alarms, traffic stops and softened sensitive incidents are dropped; medical only counts
+  when its title says shooting/stabbing/MCI/drowning/crash etc. The wire shows police/fire/sheriff
+  channels only (no transit, public works, airport, private radio). `?all=1` restores everything. Tune the
+  regexes against real rows (`/api/live/incidents?window=7d`), about 5-10% of incidents should pass.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from
