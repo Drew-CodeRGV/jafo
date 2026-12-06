@@ -7281,6 +7281,8 @@ else:
     app.register_blueprint(_air.bp)
     import fleet_admin as _fleet_admin  # noqa: E402  station requests + admin sign-in
     app.register_blueprint(_fleet_admin.bp)
+    import ops as _ops  # noqa: E402  owner-only operator console (/ops): unredacted search
+    app.register_blueprint(_ops.bp)
     try:  # web push alerts (needs pywebpush in the web venv)
         import push as _push  # noqa: E402
         app.register_blueprint(_push.bp)

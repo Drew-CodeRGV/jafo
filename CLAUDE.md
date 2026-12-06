@@ -338,6 +338,12 @@ Gotchas:
   prompt on Android, Share → Add to Home Screen steps on iOS, "open in browser" in Instagram/FB
   in-app browsers. `[data-install-app]` links / `window.jafoInstall()` open it on demand. Needs
   HTTPS, so it never shows on jafo.local.
+- **Operator console `/ops` (hub, OWNER ONLY):** `pi/web/ops.py` + `templates/ops.html`. Unredacted raw
+  transcripts with FTS5 search (`calls_fts`, highlight, phrases/OR/prefix*), date/channel/service filters,
+  CSV export (5,000 rows), full incidents (people, vehicles, coordinates, every call, unit timeline), unit
+  histories, ACARS search. Gate: signed in with Google as a `JAFO_ADMIN_EMAILS` owner; other admins and
+  the admin token get 403. Every request is logged to the jafo-web journal (`ops access <email> <path>`).
+  no-store + noindex. Built for Drew's law-enforcement demo; never expose it more widely.
 - **Newsroom wall = news only.** `static/newsworthy.js` (`jafoNews(it)` -> `{score, news, why}`) keeps the
   newsroom wall to stories a TV station/paper would cover: serious crimes, working fires, major/fatal
   crashes, pursuits, hazmat/gas leaks/spills, closures, water rescues. Routine EMS (falls, chest pain,

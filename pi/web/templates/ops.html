@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>JAFO Operator Console</title>
+<style>
+:root { --bg:#0d1117; --pane:#161b22; --pane2:#1f2630; --line:#2d3540; --text:#e6edf3; --t2:#9aa7b4; --t3:#6b7785;
+  --acc:#f0b429; --red:#f85149; --blue:#58a6ff; --green:#3fb950; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+header { position:sticky; top:0; z-index:5; background:var(--pane); border-bottom:1px solid var(--line); padding:10px 16px; }
+.top { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.brand { font-weight:800; letter-spacing:.02em; font-size:16px; }
+.badge { font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; padding:3px 8px; border-radius:4px; background:var(--red); color:#fff; }
+.who { margin-left:auto; color:var(--t2); font-size:12px; }
+.stats { display:flex; gap:18px; flex-wrap:wrap; color:var(--t2); font-size:12px; margin-top:6px; }
+.stats b { color:var(--text); font-variant-numeric:tabular-nums; }
+nav { display:flex; gap:4px; margin-top:10px; flex-wrap:wrap; }
+nav button { font:inherit; font-weight:600; background:transparent; color:var(--t2); border:1px solid transparent; border-radius:6px; padding:6px 12px; cursor:pointer; }
+nav button.on { background:var(--pane2); color:var(--text); border-color:var(--line); }
+main { padding:14px 16px 60px; max-width:1500px; }
+form.bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+input, select, button.b { font:inherit; color:var(--text); background:var(--pane); border:1px solid var(--line); border-radius:6px; padding:7px 10px; }
+input[type=search] { flex:1 1 320px; min-width:0; font-size:15px; }
+button.b { cursor:pointer; font-weight:600; }
+button.b.pri { background:var(--acc); color:#111; border-color:var(--acc); }
+label.ck { display:flex; gap:5px; align-items:center; color:var(--t2); font-size:13px; }
+.hint { color:var(--t3); font-size:12px; margin:-4px 0 10px; }
+.count { color:var(--t2); font-size:12px; margin:0 0 8px; }
+.list { border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.row { display:grid; grid-template-columns:34px 150px 160px 1fr; gap:10px; padding:9px 12px; border-top:1px solid var(--line); align-items:start; }
+.row:first-child { border-top:0; }
+.row:hover { background:var(--pane); }
+.row time, .row .ch { color:var(--t2); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.row .ch b { display:block; color:var(--text); font-weight:600; }
+.tx { white-space:pre-wrap; word-break:break-word; }
+.tx mark { background:color-mix(in srgb, var(--acc) 40%, transparent); color:var(--text); border-radius:2px; padding:0 1px; }
+.meta { margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--t3); }
+.meta a, a.inc { color:var(--blue); cursor:pointer; text-decoration:none; }
+.meta .pii { color:var(--red); }
+.play { width:30px; height:30px; border-radius:50%; border:1px solid var(--line); background:var(--pane2); color:var(--text); cursor:pointer; font-size:12px; }
+.play:disabled { opacity:.25; cursor:default; }
+.play.on { background:var(--acc); color:#111; }
+.more { display:block; margin:12px auto; }
+.empty { padding:24px; color:var(--t3); text-align:center; }
+.irow { display:grid; grid-template-columns:150px 1fr 200px; gap:12px; padding:10px 12px; border-top:1px solid var(--line); cursor:pointer; }
+.irow:first-child { border-top:0; }
+.irow:hover { background:var(--pane); }
+.irow h3 { margin:0 0 2px; font-size:15px; }
+.irow p { margin:0; color:var(--t2); font-size:13px; }
+.k { display:inline-block; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; padding:2px 6px; border-radius:3px; background:var(--pane2); color:var(--t2); margin-right:4px; }
+.k.sev-high, .k.sev-critical { background:var(--red); color:#fff; }
+.k.sens { background:#8957e5; color:#fff; }
+#drawer { position:fixed; top:0; right:0; bottom:0; width:min(760px, 100%); background:var(--pane); border-left:1px solid var(--line); z-index:10; overflow:auto; padding:18px 20px 60px; box-shadow:-20px 0 40px rgba(0,0,0,.4); }
+#drawer h2 { margin:6px 0 6px; font-size:20px; }
+#drawer .x { float:right; }
+#drawer section { margin-top:16px; }
+#drawer h4 { margin:0 0 6px; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--t3); }
+.kv { display:grid; grid-template-columns:120px 1fr; gap:4px 12px; font-size:13px; }
+.kv dt { color:var(--t3); } .kv dd { margin:0; }
+.tl { border-left:2px solid var(--line); margin-left:6px; padding-left:14px; }
+.tl .ev { margin-bottom:12px; }
+.tl .ev .h { display:flex; gap:8px; align-items:center; color:var(--t2); font-size:12px; }
+table.u { width:100%; border-collapse:collapse; font-size:13px; }
+table.u td, table.u th { text-align:left; padding:5px 8px; border-top:1px solid var(--line); }
+table.u th { color:var(--t3); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+.wrap { overflow-x:auto; }
+@media (max-width:760px) {
+  .row { grid-template-columns:34px 1fr; } .row .ch { grid-column:2; } .row .tx { grid-column:1 / -1; }
+  .irow { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <span class="brand">JAFO · Operator Console</span>
+    <span class="badge">Unredacted · owner only</span>
+    <span class="who">Signed in as {{ who }} · every search is logged</span>
+  </div>
+  <div class="stats" id="stats"></div>
+  <nav id="tabs">
+    <button data-tab="calls" class="on">Radio calls</button>
+    <button data-tab="incidents">Incidents</button>
+    <button data-tab="units">Units</button>
+    <button data-tab="acars">Aircraft messages</button>
+  </nav>
+</header>
+<main>
+  <section data-pane="calls">
+    <form class="bar" id="f-calls">
+      <input type="search" name="q" placeholder='Search every transcript: plate, street, name, unit…  ("exact phrase", OR, prefix*)' autofocus>
+      <input type="date" name="from" title="From">
+      <input type="date" name="to" title="To">
+      <select name="tg" id="tg"><option value="">All channels</option></select>
+      <select name="service"><option value="">Any service</option><option>police</option><option>fire</option><option>ems</option><option>other</option></select>
+      <label class="ck"><input type="checkbox" name="linked" value="1"> In an incident</label>
+      <label class="ck"><input type="checkbox" name="audio" value="1"> Has audio</label>
+      <button class="b pri">Search</button>
+      <button class="b" type="button" id="csv">Export CSV</button>
+    </form>
+    <p class="hint">Full raw transcripts, nothing hidden. Audio is kept on the hub for about 14 days; transcripts are kept indefinitely.</p>
+    <p class="count" id="c-count"></p>
+    <div class="list" id="calls"></div>
+    <button class="b more" id="calls-more" hidden>Load older</button>
+  </section>
+
+  <section data-pane="incidents" hidden>
+    <form class="bar" id="f-inc">
+      <input type="search" name="q" placeholder="Search incidents: street, person description, vehicle, words in any call…">
+      <input type="date" name="from"><input type="date" name="to">
+      <select name="kind"><option value="">Any kind</option><option>violence</option><option>fire</option><option>traffic</option><option>medical</option><option>property</option><option>suspicious</option><option>other</option></select>
+      <select name="severity"><option value="">Any severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select>
+      <button class="b pri">Search</button>
+    </form>
+    <p class="count" id="i-count"></p>
+    <div class="list" id="incs"></div>
+    <button class="b more" id="incs-more" hidden>Load older</button>
+  </section>
+
+  <section data-pane="units" hidden>
+    <form class="bar" id="f-units">
+      <input type="search" name="q" placeholder="Callsign or role: Engine 2, Medic, Charlie 62…">
+      <button class="b pri">Search</button>
+    </form>
+    <div class="list wrap" id="units"></div>
+  </section>
+
+  <section data-pane="acars" hidden>
+    <form class="bar" id="f-acars">
+      <input type="search" name="q" placeholder="Tail number, flight, or message text…">
+      <input type="date" name="from"><input type="date" name="to">
+      <button class="b pri">Search</button>
+    </form>
+    <div class="list wrap" id="acars"></div>
+  </section>
+</main>
+<aside id="drawer" hidden></aside>
+<audio id="player" preload="none"></audio>
+
+<script>
+(() => {
+"use strict";
+const TZ = {{ tz|tojson }};
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (t) => t ? new Date(t * 1000).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) : "–";
+const dur = (s) => s == null ? "" : s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`;
+const hl = (s) => esc(s).replace(/⟪/g, "<mark>").replace(/⟫/g, "</mark>");
+async function api(path, params = {}) {
+  const u = new URL(path, location.origin);
+  for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) u.searchParams.set(k, v);
+  u.searchParams.set("tz", TZ);
+  const r = await fetch(u, { cache: "no-store", credentials: "same-origin" });
+  if (r.status === 403) { location.href = "/admin/login"; throw new Error("auth"); }
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+const formParams = (f) => Object.fromEntries([...new FormData(f).entries()].filter(([, v]) => v !== ""));
+
+// ---------------------------------------------------------------- tabs
+$("#tabs").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll("[data-pane]").forEach((p) => p.hidden = p.dataset.pane !== b.dataset.tab);
+  const pane = $(`[data-pane="${b.dataset.tab}"]`);
+  pane.querySelector("input[type=search]")?.focus();
+  if (!pane.dataset.loaded) { pane.dataset.loaded = 1; pane.querySelector("form").requestSubmit(); }
+};
+
+// ---------------------------------------------------------------- audio
+const player = $("#player"); let playingBtn = null;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".play"); if (!b || b.disabled) return;
+  if (playingBtn === b && !player.paused) { player.pause(); return; }
+  playingBtn?.classList.remove("on"); playingBtn = b; b.classList.add("on");
+  player.src = b.dataset.src; player.play().catch(() => {});
+});
+player.addEventListener("pause", () => playingBtn?.classList.remove("on"));
+player.addEventListener("ended", () => playingBtn?.classList.remove("on"));
+
+// ---------------------------------------------------------------- calls
+const callRow = (c) => `<div class="row">
+  <button class="play" data-src="${esc(c.audio || "")}" ${c.audio ? "" : "disabled title='Audio no longer kept'"} aria-label="Play">▶</button>
+  <time>${esc(fmt(c.at))}<br>${esc(dur(c.dur))}</time>
+  <div class="ch"><b>${esc(c.channel)}</b>TG ${c.talkgroup}${c.radio_srcs ? ` · radio ${esc(c.radio_srcs)}` : ""}</div>
+  <div><div class="tx">${c.hl ? hl(c.hl) : esc(c.transcript)}</div>
+    <div class="meta">${c.incident ? `<a class="inc" data-inc="${c.incident.id}">▸ ${esc(c.incident.title || "Incident " + c.incident.id)}</a>` : ""}
+      ${c.service ? `<span>${esc(c.service)}</span>` : ""}${c.type ? `<span>${esc(c.type)}</span>` : ""}
+      ${(c.codes || []).length ? `<span>codes: ${esc(c.codes.map((x) => x.code || x).join(", "))}</span>` : ""}
+      ${(c.redacted_publicly || []).length ? `<span class="pii" title="Hidden on the public site">public site hides: ${esc(c.redacted_publicly.join(", "))}</span>` : ""}
+      <span>#${c.id}</span></div></div></div>`;
+let callParams = {}, callLast = null, callN = 0;
+async function searchCalls(more) {
+  if (!more) { callParams = formParams($("#f-calls")); callN = 0; $("#calls").innerHTML = `<div class="empty">Searching…</div>`; }
+  const p = Object.assign({}, callParams, more && callLast ? { before: callLast } : {});
+  let j;
+  try { j = await api("/api/ops/calls", p); } catch (e) { $("#calls").innerHTML = `<div class="empty">Search failed (${esc(e.message)}).</div>`; return; }
+  if (!more) $("#calls").innerHTML = "";
+  $("#calls").insertAdjacentHTML("beforeend", j.items.map(callRow).join(""));
+  callN += j.items.length;
+  if (!callN) $("#calls").innerHTML = `<div class="empty">No calls match.</div>`;
+  callLast = j.items.length ? j.items[j.items.length - 1].at : callLast;
+  $("#calls-more").hidden = !j.more;
+  $("#c-count").textContent = `${callN.toLocaleString()} call${callN === 1 ? "" : "s"} shown${j.more ? " (more available)" : ""}, newest first`;
+}
+$("#f-calls").onsubmit = (e) => { e.preventDefault(); searchCalls(false); };
+$("#calls-more").onclick = () => searchCalls(true);
+$("#csv").onclick = () => {
+  const u = new URL("/api/ops/calls.csv", location.origin);
+  for (const [k, v] of Object.entries(formParams($("#f-calls")))) u.searchParams.set(k, v);
+  u.searchParams.set("tz", TZ); location.href = u;
+};
+
+// ---------------------------------------------------------------- incidents
+const sevK = (s) => s ? `<span class="k sev-${esc(s)}">${esc(s)}</span>` : "";
+const incRow = (i) => `<div class="irow" data-inc="${i.id}">
+  <time class="meta" style="margin:0">${esc(fmt(i.first_at))}</time>
+  <div><h3>${esc(i.title || i.type || "Incident " + i.id)}</h3><p>${esc(i.summary || "")}</p></div>
+  <div><span class="k">${esc(i.kind || "other")}</span>${sevK(i.severity)}${i.sensitive ? `<span class="k sens">sensitive</span>` : ""}
+    <p>${esc([i.location, i.city].filter(Boolean).join(", "))}</p><p>${i.calls || 0} calls · #${i.id}</p></div></div>`;
+let incParams = {}, incLast = null, incN = 0;
+async function searchIncs(more) {
+  if (!more) { incParams = formParams($("#f-inc")); incN = 0; $("#incs").innerHTML = `<div class="empty">Searching…</div>`; }
+  const p = Object.assign({}, incParams, more && incLast ? { before: incLast } : {});
+  const j = await api("/api/ops/incidents", p);
+  if (!more) $("#incs").innerHTML = "";
+  $("#incs").insertAdjacentHTML("beforeend", j.items.map(incRow).join(""));
+  incN += j.items.length;
+  if (!incN) $("#incs").innerHTML = `<div class="empty">No incidents match.</div>`;
+  incLast = j.items.length ? j.items[j.items.length - 1].last_at : incLast;
+  $("#incs-more").hidden = !j.more;
+  $("#i-count").textContent = `${incN.toLocaleString()} incident${incN === 1 ? "" : "s"} shown${j.more ? " (more available)" : ""}`;
+}
+$("#f-inc").onsubmit = (e) => { e.preventDefault(); searchIncs(false); };
+$("#incs-more").onclick = () => searchIncs(true);
+
+// ---------------------------------------------------------------- incident drawer
+const drawer = $("#drawer");
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-inc]"); if (!t || e.target.closest(".play")) return;
+  openIncident(+t.dataset.inc);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") drawer.hidden = true; });
+async function openIncident(id) {
+  drawer.hidden = false; drawer.innerHTML = `<p class="empty">Loading incident ${id}…</p>`;
+  const d = await api(`/api/ops/incidents/${id}`);
+  const kv = (pairs) => `<dl class="kv">${pairs.filter(([, v]) => v != null && v !== "").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const maps = d.lat != null ? `<a href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener noreferrer">${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}</a> (${esc(d.precision || "")})` : null;
+  drawer.innerHTML = `<button class="b x" onclick="this.parentNode.hidden=true">Close ✕</button>
+    <div><span class="k">${esc(d.kind)}</span>${sevK(d.severity)}${d.sensitive ? `<span class="k sens">sensitive</span>` : ""}<span class="k">#${d.id}</span></div>
+    <h2>${esc(d.title || d.type || "Incident")}</h2>
+    <p>${esc(d.summary || "")}</p>
+    <section><h4>Details</h4>${kv([["Type", esc(d.type)], ["Status", esc(d.closed_at ? "closed " + fmt(d.closed_at) : d.status)],
+      ["First call", esc(fmt(d.first_at))], ["Last call", esc(fmt(d.last_at))], ["Location", esc(d.location)],
+      ["Street", esc([d.street, d.cross_street].filter(Boolean).join(" & "))], ["City", esc(d.city)], ["Coordinates", maps],
+      ["Channels", esc(d.talkgroups)], ["Calls", d.calls]])}</section>
+    ${(d.people || []).length ? `<section><h4>People mentioned</h4>${d.people.map((p) => `<p><b>${esc(p.role || "Person")}</b>: ${esc(p.desc || "")}</p>`).join("")}</section>` : ""}
+    ${(d.vehicles || []).length ? `<section><h4>Vehicles</h4>${d.vehicles.map((v) => `<p>${esc(v.desc || "")}${v.note ? ` <span class="meta">(${esc(v.note)})</span>` : ""}</p>`).join("")}</section>` : ""}
+    ${(d.units || []).length ? `<section><h4>Unit activity</h4><div class="wrap"><table class="u"><tr><th>Time</th><th>Unit</th><th>Status</th><th>Location</th></tr>
+      ${d.units.map((u) => `<tr><td>${esc(fmt(u.at))}</td><td>${esc(u.callsign)}</td><td>${esc(u.status)}</td><td>${esc(u.location_text || "")}</td></tr>`).join("")}</table></div></section>` : ""}
+    <section><h4>Every call (${d.timeline.length}), raw transcripts</h4><div class="tl">${d.timeline.map((c) => `<div class="ev">
+      <div class="h"><button class="play" data-src="${esc(c.audio || "")}" ${c.audio ? "" : "disabled"}>▶</button>${esc(fmt(c.at))} · ${esc(c.channel)} · ${esc(dur(c.dur))}</div>
+      <div class="tx">${esc(c.transcript || "")}</div></div>`).join("")}</div></section>`;
+}
+
+// ---------------------------------------------------------------- units
+$("#f-units").onsubmit = async (e) => {
+  e.preventDefault();
+  const j = await api("/api/ops/units", formParams(e.target));
+  $("#units").innerHTML = j.items.length ? `<table class="u"><tr><th>Callsign</th><th>Service</th><th>Role</th><th>Status</th><th>Last heard</th><th>First heard</th><th>Last location</th></tr>
+    ${j.items.map((u) => `<tr data-unit="${u.id}" style="cursor:pointer"><td><a class="inc">${esc(u.callsign)}</a></td><td>${esc(u.service)}</td><td>${esc(u.role || "")}</td>
+      <td>${esc(u.status || "")}</td><td>${esc(fmt(u.last_heard))}</td><td>${esc(fmt(u.first_heard))}</td><td>${esc(u.location_text || "")}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No units match.</div>`;
+};
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-unit]"); if (!t) return;
+  drawer.hidden = false; drawer.innerHTML = `<p class="empty">Loading…</p>`;
+  const d = await api(`/api/ops/units/${t.dataset.unit}`);
+  drawer.innerHTML = `<button class="b x" onclick="this.parentNode.hidden=true">Close ✕</button>
+    <h2>${esc(d.unit.callsign)}</h2><p class="meta">${esc([d.unit.service, d.unit.role].filter(Boolean).join(" · "))} · heard ${esc(fmt(d.unit.first_heard))} → ${esc(fmt(d.unit.last_heard))}</p>
+    <section><h4>History (${d.events.length})</h4><div class="wrap"><table class="u"><tr><th>Time</th><th>Status</th><th>Incident</th><th>Location</th></tr>
+    ${d.events.map((ev) => `<tr><td>${esc(fmt(ev.at))}</td><td>${esc(ev.status)}</td><td>${ev.incident_id ? `<a class="inc" data-inc="${ev.incident_id}">${esc(ev.title || "#" + ev.incident_id)}</a>` : ""}</td><td>${esc(ev.location_text || "")}</td></tr>`).join("")}</table></div></section>`;
+});
+
+// ---------------------------------------------------------------- ACARS
+$("#f-acars").onsubmit = async (e) => {
+  e.preventDefault();
+  const j = await api("/api/ops/acars", formParams(e.target));
+  $("#acars").innerHTML = j.items.length ? `<table class="u"><tr><th>Time</th><th>Tail</th><th>Flight</th><th>Label</th><th>Freq</th><th>Message</th></tr>
+    ${j.items.map((m) => `<tr><td style="white-space:nowrap">${esc(fmt(m.received_at))}</td><td>${esc(m.tail || "")}</td><td>${esc(m.flight || "")}</td><td>${esc(m.label || "")}</td>
+      <td>${m.freq_mhz ? esc(m.freq_mhz.toFixed(3)) : ""}</td><td class="tx">${esc(m.text || "")}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No messages match.</div>`;
+};
+
+// ---------------------------------------------------------------- boot
+(async () => {
+  try {
+    const s = await api("/api/ops/stats");
+    $("#stats").innerHTML = `<span><b>${s.calls_total.toLocaleString()}</b> calls since ${esc(fmt(s.first_call).split(",").slice(0, 2).join(","))}</span>
+      <span><b>${s.transcribed_total.toLocaleString()}</b> transcribed</span><span><b>${s.calls_24h.toLocaleString()}</b> in 24 h</span>
+      <span><b>${s.incidents_total.toLocaleString()}</b> incidents</span><span><b>${s.units_total.toLocaleString()}</b> units</span>
+      <span><b>${s.acars_total.toLocaleString()}</b> aircraft messages</span><span><b>${s.audio_kept.toLocaleString()}</b> calls with audio</span>`;
+  } catch (e) { /* page still works */ }
+  try {
+    const ch = await api("/api/ops/channels");
+    $("#tg").insertAdjacentHTML("beforeend", ch.map((c) => `<option value="${c.talkgroup}">${esc(c.name)} (${c.calls_30d})</option>`).join(""));
+  } catch (e) { /* optional */ }
+  $("[data-pane=calls]").dataset.loaded = 1;
+  searchCalls(false);
+})();
+})();
+</script>
+</body>
+</html>
