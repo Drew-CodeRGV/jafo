@@ -442,6 +442,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     # Indexes on the new columns — only safe to create after the ALTERs above.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_node          ON calls(node_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_region        ON calls(region_id)")
+    # /live polls ask for "newest calls in region X": without this they sort every call ever recorded
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_region_start  ON calls(region_id, start_time)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_uploaded      ON calls(uploaded_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_hash          ON calls(content_hash)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_shadow_pending ON calls(enriched_at, enriched_at_ollama)")
