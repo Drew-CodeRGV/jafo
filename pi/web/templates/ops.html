@@ -155,7 +155,7 @@ async function api(path, params = {}) {
   for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) u.searchParams.set(k, v);
   u.searchParams.set("tz", TZ);
   const r = await fetch(u, { cache: "no-store", credentials: "same-origin" });
-  if (r.status === 403) { location.href = "/admin/login"; throw new Error("auth"); }
+  if (r.status === 403) { location.href = "/admin/login?next=/ops"; throw new Error("auth"); }
   if (!r.ok) throw new Error(`${r.status}`);
   return r.json();
 }

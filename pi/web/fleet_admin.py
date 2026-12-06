@@ -123,13 +123,20 @@ def _login_response(email: str, dest: str = "/admin"):
     return resp
 
 
+def _next(default: str = "/admin") -> str:
+    """Where to go after signing in: a same-site path only (never //host or a full URL)."""
+    n = (request.args.get("next") or "").strip()
+    return n if re.fullmatch(r"/(?!/)[\w\-./]*", n or "x") else default
+
+
 @bp.route("/admin/login")
 def admin_login():
-    if A._admin_ok(request):
-        return redirect("/admin")
+    nxt = _next()
+    if A._admin_ok(request) and not (nxt == "/ops" and _who() in ("", "token")):
+        return redirect(nxt)
     return render_template("admin_login.html", google=bool(G_ID and G_SECRET and A.ADMIN_TOKEN),
                            token_enabled=bool(A.ADMIN_TOKEN), redirect_uri=REDIRECT,
-                           error=request.args.get("error", ""))
+                           error=request.args.get("error", ""), next=nxt if nxt != "/admin" else "")
 
 
 @bp.route("/admin/auth/google")
@@ -142,7 +149,7 @@ def google_start():
         "scope": "openid email profile", "state": state, "nonce": nonce, "prompt": "select_account",
     })
     resp = make_response(redirect("https://accounts.google.com/o/oauth2/v2/auth?" + q))
-    resp.set_cookie("jafo_oauth", _signer.dumps({"s": state, "n": nonce}), max_age=600,
+    resp.set_cookie("jafo_oauth", _signer.dumps({"s": state, "n": nonce, "next": _next()}), max_age=600,
                     httponly=True, secure=_cookie_secure(), samesite="Lax")
     return resp
 
@@ -186,7 +193,7 @@ def google_callback():
         conn.commit()
     finally:
         conn.close()
-    resp = _login_response(email)
+    resp = _login_response(email, st.get("next") or "/admin")
     resp.delete_cookie("jafo_oauth")
     return resp
 

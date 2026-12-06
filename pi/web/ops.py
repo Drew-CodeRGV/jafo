@@ -54,7 +54,10 @@ def _gate():
     if not who:
         if request.path.startswith("/api/"):
             abort(403)
-        return redirect("/admin/login")
+        # signed in to /admin some other way (token, older session): go straight to Google as the owner
+        if A._admin_ok(request):
+            return redirect("/admin/auth/google?next=/ops")
+        return redirect("/admin/login?next=/ops")
     log.warning("ops access %s %s %s", who, request.path,
                 json.dumps({k: v for k, v in request.args.items()})[:300])
     return None
