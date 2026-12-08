@@ -557,7 +557,7 @@ function storyHtml(i, d) {
   }
   if (d.related_news?.length) h += `<h4>In the news</h4><ul class="news">${d.related_news.slice(0, 3).map((n) => `<li><a href="${esc(n.url)}">${esc(n.title)}</a></li>`).join("")}</ul>`;
   h += `<div class="s-act">${i.lat != null ? `<button type="button" class="pillbtn" data-mapto="${i.id}">${I.map}See it on the map</button>` : ""}
-    <button type="button" class="pillbtn ghost" data-share="${i.id}">${I.share}Share</button>
+    <button type="button" class="pillbtn ghost" data-sharecard="${i.id}">${I.share}Share</button>
     <button type="button" class="pillbtn ghost" data-report-inc="${i.id}">${I.flag}Report a problem</button></div>`;
   h += `<p class="fine">${CAN_PLAY ? "Audio plays only when you tap it." : "Audio stays private to the station operators."} Transcripts are machine-made and can be wrong.</p>`;
   return h;

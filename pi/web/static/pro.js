@@ -924,7 +924,7 @@ function renderIncidentDetail(d, opts) {
     ${(d.cameras || []).length ? `<div class="dsec"><h4>Nearby cameras <span class="n">${d.cameras.length}</span></h4><div class="cams">${d.cameras.slice(0, 4).map((c) => `<a class="cam" href="${esc(c.img)}" target="_blank" rel="noopener"><img src="${esc(c.img)}" alt="Traffic camera ${esc(c.name)}" loading="lazy"><span>${esc(c.name)} · ${c.distance_mi} mi ${esc(c.dir || "")}</span></a>`).join("")}</div></div>` : ""}
     ${(d.related_news || []).length ? `<div class="dsec"><h4>In the news</h4><div class="news">${d.related_news.map((n) => `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`).join("")}</div></div>` : ""}
     <div class="dfoot"><button type="button" data-act="zoom">Zoom map here</button><button type="button" data-act="solo">Radio: this incident only</button>
-      <a href="/live/${esc(CFG.region)}/map" title="Replay on the full map">Map ↗</a><button type="button" class="rep" data-report-inc="${d.id}">Report a problem</button></div>`;
+      <a href="/live/${esc(CFG.region)}/map" title="Replay on the full map">Map ↗</a><button type="button" class="rep" data-sharecard="${d.id}">Share</button><button type="button" class="rep" data-report-inc="${d.id}">Report a problem</button></div>`;
   if (opts.pan !== false) panTo(d.lat, d.lng, 14);
 }
 function renderUnitDetail(d, opts) {

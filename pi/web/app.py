@@ -7283,6 +7283,8 @@ else:
     app.register_blueprint(_fleet_admin.bp)
     import ops as _ops  # noqa: E402  owner-only operator console (/ops): unredacted search
     app.register_blueprint(_ops.bp)
+    import sharecard as _sharecard  # noqa: E402  incident share cards (/i/<id>, card.png/mp4)
+    app.register_blueprint(_sharecard.bp)
     try:  # web push alerts (needs pywebpush in the web venv)
         import push as _push  # noqa: E402
         app.register_blueprint(_push.bp)

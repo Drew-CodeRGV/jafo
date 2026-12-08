@@ -351,6 +351,16 @@ Gotchas:
   when its title says shooting/stabbing/MCI/drowning/crash etc. The wire shows police/fire/sheriff
   channels only (no transit, public works, airport, private radio). `?all=1` restores everything. Tune the
   regexes against real rows (`/api/live/incidents?window=7d`), about 5-10% of incidents should pass.
+- **Incident share cards (hub):** `pi/web/sharecard.py` + `static/sharecard.js`. Any `[data-sharecard="<id>"]`
+  button (Briefing Share, map detail, Console) opens a sheet with a 1080x1920 video made for Instagram
+  Stories/Reels: incident card + up to 60 s of its radio traffic (chronological calls with words), each
+  call captioned, waveform + progress bar, footer short link `jafo.live/i/<id>` (OG preview page that
+  redirects to `/live/<region>#i/<id>`). Phones get the native share sheet (file), desktop downloads.
+  Endpoints `/api/live/incidents/<id>/{share.json,card.png,og.png,card.mp4}`; cached in
+  `DATA_DIR/share-cache/incidents/<id>/<stamp>.*` (stamp changes when the incident does; bump `VERSION`
+  after layout changes). A render costs ~45 s CPU: one at a time, niced, capped at
+  `JAFO_SHARE_RENDERS_PER_HOUR` (40) / `_PER_IP_HOUR` (8); owners exempt. Sensitive incidents get a
+  softened card with no audio/transcript. Fonts (OFL Bricolage Grotesque + Public Sans) in `pi/web/fonts/`.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from

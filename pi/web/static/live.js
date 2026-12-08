@@ -430,7 +430,7 @@ function renderIncidentDetail() {
         ${S.words ? wordsHtml(c, d.units_list) : ""}</div>
       <div>${c.audio ? `<button type="button" class="pbtn" data-playcall="${c.id}" title="Play">${S.current?.id === c.id && !S.audio.paused ? ICO.pause : ICO.play}</button>` : ""}</div>
     </div>`).join("")}</div>`;
-    html += `<button type="button" class="report-link" data-report-inc="${d.id}">${ICO.flag} Report a problem</button>`;
+    html += `<button type="button" class="report-link" data-sharecard="${d.id}">↗ Share to Instagram</button> <button type="button" class="report-link" data-report-inc="${d.id}">${ICO.flag} Report a problem</button>`;
     if (!OWNER) html += `<div class="empty" style="padding-top:4px;font-size:12.5px">Audio is kept private to the station operators. Transcripts are machine-made and may be wrong.</div>`;
   } else if (tab === "involved") {
     html += `<div class="kv">`;
