@@ -233,10 +233,13 @@ def run_region(region: str, window: str, dry: bool, at: int | None, st: dict) ->
                 t0 = time.time()
                 name = f"jafo-reel-{it['id']}-{int(time.time())}.mp4"
                 reel = REEL_DIR / name
-                script = V.build_reel(it, info, card_png, card_mp4, reel, region_name(region), voice=VOICE)
+                recent = [v.get("script", {}).get("hook_style") for v in sorted(
+                    posted.values(), key=lambda v: v.get("at", 0)) if isinstance(v.get("script"), dict)]
+                script = V.build_reel(it, info, card_png, card_mp4, reel, region_name(region), voice=VOICE,
+                                      recent_styles=recent)
                 video_url = f"{REEL_BASE}/{name}"
                 log(f"[{region}] lead-in ({VOICE}, {script['intro_sec']} s, {time.time() - t0:.0f} s to build):\n"
-                    f"    hook:     {script['hook']}\n    headline: {script['headline']}\n    sting:    {script['sting']}\n"
+                    f"    hook:     [{script.get('hook_style')}] {script['hook']}\n    headline: {script['headline']}\n    sting:    {script['sting']}\n"
                     f"    file:     {reel}")
             except Exception as e:
                 log(f"[{region}] lead-in failed, posting the plain card: {e}")

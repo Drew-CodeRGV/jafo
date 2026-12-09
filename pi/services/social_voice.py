@@ -60,29 +60,116 @@ def have_voice() -> bool:
 
 
 # ---- 1. the script ---------------------------------------------------------------------
-SYSTEM = """You write the spoken lead-in for a short Instagram Reel from JAFO, a local news account \
-that listens to public emergency radio in the Rio Grande Valley of South Texas. The Reel plays your \
-lead-in in the owner's voice, then the real radio traffic.
+# The hook library. Short-form viewers decide in the first ~3 seconds, so every hook is an
+# OPEN LOOP: it states something real and specific, then withholds the part the radio pays off.
+# Built from the common short-form patterns (curiosity gap, pattern interrupt, specific numbers,
+# direct "you" address, escalation, cold open) adapted for scanner news, where the promise has to
+# be paid off by real audio and nothing may be invented. ~8-12 spoken words = about 3 seconds.
+# Fields: id, name, template ({slots}), use = when it fits / what facts it needs, ex = a model line.
+HOOKS = [
+    {"id": "numbers", "name": "The body count of trucks",
+     "template": "{N} {unit type}. {N2} {other}. One {place}.",
+     "use": "Big response. Needs real unit counts from the notes.",
+     "ex": "Eleven fire units. Three ambulances. One wastewater plant."},
+    {"id": "why_trucks", "name": "The question everyone nearby asked",
+     "template": "Why were {N} {fire trucks / police units} at {place} {when}?",
+     "use": "Visible response people may have seen. Needs a count and a place or town.",
+     "ex": "Why were eleven fire trucks at a wastewater plant in Elsa today?"},
+    {"id": "escalation", "name": "It started as...",
+     "template": "It started as {first report}. Then {what it became}.",
+     "use": "Only when the notes show the incident grew or changed (car fire spread, alarm became a real fire, stop became a chase).",
+     "ex": "It started as a car fire in Donna. Then it reached a home."},
+    {"id": "cold_open", "name": "Staccato cold open",
+     "template": "{Thing}. {Place}. {Time}.",
+     "use": "Any strong single event; three to five clipped fragments, no verbs needed.",
+     "ex": "A ruptured gas line. North McAllen. Ten this morning."},
+    {"id": "you_were_there", "name": "If you were there",
+     "template": "If you were on {road / in town} {when}, this is why.",
+     "use": "Road closures, crashes, heavy response on a named road or area people drive.",
+     "ex": "If you drove Expressway 83 Monday morning, this is why."},
+    {"id": "saw_the_lights", "name": "You saw the lights",
+     "template": "You saw the lights in {town} {when}. Here's what the radio heard.",
+     "use": "Any big visible response; good for night calls.",
+     "ex": "You saw the lights in Weslaco this morning. Here's what crews heard."},
+    {"id": "the_call", "name": "The first call",
+     "template": "{time}. A call comes in: {what was reported}.",
+     "use": "Any incident with a clear first report; present tense, like a countdown.",
+     "ex": "One twenty-one p.m. A call comes in: a possible chlorine leak."},
+    {"id": "nobody_knew", "name": "Before anyone knew",
+     "template": "When the first crew pulled up {where}, they didn't know {the open question} yet.",
+     "use": "When the outcome was uncertain at first (possible leak, possible entrapment, unknown cause). The open question must really have been open in the notes.",
+     "ex": "When the first crew reached the Elsa plant, nobody knew if the chlorine was leaking."},
+    {"id": "heads_up", "name": "Heads up, town",
+     "template": "Heads up, {town}. {Specific thing} {when}.",
+     "use": "Hazards and closures people should know about: gas leaks, spills, flooding, road closures.",
+     "ex": "Heads up, McAllen. A gas line ruptured on North 24th this morning."},
+    {"id": "didyouhear", "name": "Did you hear (withheld)",
+     "template": "Did you hear what happened {at place / in town} {when}?",
+     "use": "Fallback for anything; withholds the what entirely so the headline lands it.",
+     "ex": "Did you hear what happened at the Elsa wastewater plant today?"},
+    {"id": "ran", "name": "The chase",
+     "template": "{Subject} ran. {Agency} followed.",
+     "use": "Pursuits, foot chases, fleeing a stop. Subject stays generic (the driver, a suspect).",
+     "ex": "The driver ran. DPS troopers followed."},
+    {"id": "ordinary_until", "name": "An ordinary day, until",
+     "template": "Just another {weekday} {time of day} on {road / in town}. Until {event}.",
+     "use": "Crashes, fires and leaks that interrupted a normal routine.",
+     "ex": "Just another Monday morning on Expressway 83. Until three vehicles collided."},
+    {"id": "listen_close", "name": "Listen to the dispatcher",
+     "template": "Listen to how fast {dispatch / crews} {did the thing}.",
+     "use": "When the radio shows fast or calm professional work (units stacking up, quick knockdown, quick find).",
+     "ex": "Listen to how fast Elsa crews locked down this plant."},
+    {"id": "one_word", "name": "One word on the radio",
+     "template": "One word on the radio in {town} {when}: {word}.",
+     "use": "When a single dramatic word was really reported: entrapment, rollover, hazmat, pursuit, chlorine, evacuate.",
+     "ex": "One word on the radio in Weslaco this morning: rollover."},
+    {"id": "everyone_out", "name": "The outcome first",
+     "template": "Everyone {made it out / is accounted for}. {But / Here's} how close {it got / it was}.",
+     "use": "Only when the notes say everyone was accounted for / got out; never imply danger the notes don't show.",
+     "ex": "Everyone in that Donna mobile home was accounted for. Here's how it unfolded."},
+    {"id": "inside_the_radio", "name": "Inside the radio",
+     "template": "This is what {N} {crews} heard on the radio {when} in {town}.",
+     "use": "Any incident with lots of radio calls; promises insider access.",
+     "ex": "This is what twenty Donna firefighters heard on the radio tonight."},
+]
 
-Write two lines:
-- hook: one spoken teaser, 6 to 16 words, that makes a local scroller stop. Usually a question like \
-"Did you hear about ..." or a short "Heads up, <town>: ..." line. Plain spoken English, no hashtags, \
-no emoji, no exclamation-mark hype, no clickbait the facts don't support.
-- headline: the story as a news anchor would read it: one short sentence, 8 to 16 words, with the \
-town. Lead with what happened; leave out street names, unit numbers and secondary details.
+SYSTEM = """You write the first seconds of an Instagram Reel from JAFO, a local news account \
+that listens to public emergency radio in the Rio Grande Valley of South Texas. The owner's voice \
+reads a hook and a headline, then the real radio traffic plays. Viewers decide in about three \
+seconds whether to keep watching, so the hook has to stop the scroll.
 
-Rules: accuracy beats flair. Use only facts in the incident notes and keep each one exactly as stated \
-(counts, who did what, which vehicle rolled, whether a leak was "possible"); when in doubt, stay close \
-to the given headline's wording. Don't add effects the notes don't mention (traffic backups, crowds, \
-fear). The hook is a single sentence. Never name or describe a private person (no names, ages \
-with genders, plates, house numbers); never guess at injuries, deaths, causes or charges that the notes \
-don't state; keep it calm and factual for serious events. Say "today", "this morning", "tonight" etc. \
-only if it matches the times given. Write numbers and road names the way a person says them \
-("Expressway 83", "two vehicles"). The headline must add something the hook didn't say; don't reuse \
-the hook's key phrase."""
+THE HOOK
+- Pick the hook style from the library below that best fits the facts, fill its slots, and adapt \
+the wording freely. Avoid the styles listed as recently used.
+- Open a loop: say something real and specific (a number, a place, a time, a striking word) and \
+withhold the part the radio and headline will pay off. Suspense comes from what you leave out, \
+never from things you make up.
+- 5 to 12 words. Must be speakable in about three seconds. Lead with the strongest word; no \
+throat-clearing ("So,", "Okay,", "Breaking:"). No hashtags, emoji or exclamation marks.
+- Use the town. Local names make locals stop.
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["hook", "headline"],
-          "properties": {"hook": {"type": "string"}, "headline": {"type": "string"}}}
+THE HEADLINE
+- One short sentence, 8 to 16 words, as a calm news anchor would read it: what happened and where. \
+It closes the hook's loop, adds facts the hook held back, and doesn't reuse the hook's key phrase. \
+Leave out street numbers, unit numbers and minor details.
+
+ACCURACY (overrides everything above)
+Use only facts in the incident notes and keep each exactly as stated (counts, who did what, which \
+vehicle rolled, whether a leak was "possible"). Don't add effects the notes don't mention (traffic \
+backups, crowds, panic, danger, injuries, deaths, causes, charges). Never name or describe a private \
+person (no names, ages with genders, plates, house numbers). Refer to people generically ("the \
+driver", "a suspect", "the residents"). Say "today", "this morning", "tonight" only if it matches \
+the times given. Write numbers and roads the way a person says them ("eleven", "Expressway 83"). \
+For deaths, self-harm or children hurt, use only the calm styles (didyouhear, heads_up, \
+inside_the_radio) and no suspense tricks.
+
+HOOK LIBRARY
+""" + "\n".join(f"- {h['id']} ({h['name']}): {h['template']} | when: {h['use']} | e.g. \"{h['ex']}\""
+                for h in HOOKS)
+
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["hook_style", "hook", "headline"],
+          "properties": {"hook_style": {"type": "string", "enum": [h["id"] for h in HOOKS]},
+                         "hook": {"type": "string"}, "headline": {"type": "string"}}}
 
 
 def _when_words(ts: int | None) -> str:
@@ -92,9 +179,11 @@ def _when_words(ts: int | None) -> str:
     return t.strftime("%A %-I:%M %p")
 
 
-def write_script(it: dict, info: dict) -> dict:
-    """it = /api/live/incidents list item, info = share.json."""
+def write_script(it: dict, info: dict, recent_styles: list[str] | None = None) -> dict:
+    """it = /api/live/incidents list item, info = share.json, recent_styles = hook styles used by
+    the last few posts (so the feed doesn't open the same way twice in a row)."""
     import anthropic
+    recent = [s for s in (recent_styles or []) if s][-4:]
     notes = "\n".join([
         f"Now (local): {_when_words(int(datetime.now(TZ).timestamp()))}",
         f"First heard: {_when_words(it.get('first_at'))}; last radio traffic: {_when_words(it.get('last_at'))}",
@@ -103,20 +192,25 @@ def write_script(it: dict, info: dict) -> dict:
         f"Town: {it.get('city') or 'not stated'}; location: {it.get('location') or 'not stated'}",
         f"Summary: {it.get('summary') or ''}",
         f"Units: {json.dumps(it.get('units') or {})}; radio calls: {it.get('calls')}",
+        f"Latest radio line: {(it.get('last_line') or {}).get('text') or ''}",
+        f"Recently used hook styles (avoid): {', '.join(recent) or 'none'}",
     ])
     client = anthropic.Anthropic()
-    resp = client.messages.create(
-        model=SCRIPT_MODEL, max_tokens=4000,
-        system=SYSTEM,
-        messages=[{"role": "user", "content": notes}],
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-    )
-    if resp.stop_reason in ("refusal", "max_tokens"):
-        raise RuntimeError(f"script: stop_reason {resp.stop_reason}")
-    text = next((b.text for b in resp.content if b.type == "text"), "")
-    out = json.loads(text)
-    ids = int(it.get("id") or 0)
-    out["sting"] = STINGS[ids % len(STINGS)]
+    out = None
+    for _ in range(2):           # one retry if the hook runs long
+        resp = client.messages.create(
+            model=SCRIPT_MODEL, max_tokens=4000,
+            system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": notes}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+        )
+        if resp.stop_reason in ("refusal", "max_tokens"):
+            raise RuntimeError(f"script: stop_reason {resp.stop_reason}")
+        out = json.loads(next((b.text for b in resp.content if b.type == "text"), "{}"))
+        if len(out.get("hook", "").split()) <= 13:
+            break
+        notes += "\nYour last hook was too long. Keep it to 12 words or fewer."
+    out["sting"] = STINGS[int(it.get("id") or 0) % len(STINGS)]
     return out
 
 
@@ -149,10 +243,15 @@ def voice_id() -> str:
     raise RuntimeError(f"no ElevenLabs voice named {v!r} (have: {', '.join(x.get('name', '') for x in voices)})")
 
 
-def speak(text: str, voice: str = "eleven") -> Path:
+# hook: a little less stable / more style = more tension in the read; headline: steady anchor read
+READS = {"hook": {"stability": 0.32, "similarity_boost": 0.85, "style": 0.45, "use_speaker_boost": True},
+         "anchor": {"stability": 0.5, "similarity_boost": 0.85, "style": 0.15, "use_speaker_boost": True}}
+
+
+def speak(text: str, voice: str = "eleven", read: str = "anchor") -> Path:
     """TTS one line -> cached audio file. voice: 'eleven' (Drew Too) or 'piper' (stand-in)."""
     VOICE_CACHE.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(f"{voice}|{ELEVEN_VOICE}|{ELEVEN_MODEL}|{text}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"{voice}|{ELEVEN_VOICE}|{ELEVEN_MODEL}|{read}|{text}".encode()).hexdigest()[:16]
     if voice == "piper":
         out = VOICE_CACHE / f"{key}.wav"
         if not out.exists():
@@ -163,7 +262,7 @@ def speak(text: str, voice: str = "eleven") -> Path:
     if not out.exists():
         audio = _eleven("POST", f"/v1/text-to-speech/{voice_id()}?output_format=mp3_44100_128", {
             "text": text, "model_id": ELEVEN_MODEL,
-            "voice_settings": {"stability": 0.45, "similarity_boost": 0.85, "style": 0.2, "use_speaker_boost": True},
+            "voice_settings": READS.get(read, READS["anchor"]),
         }, timeout=120)
         out.write_bytes(audio)
     return out
@@ -267,10 +366,11 @@ def upnext_frame(card_png: Path, sting: str, n_calls: int, out: Path):
 
 # ---- 4. assemble -----------------------------------------------------------------------
 def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
-               region_name: str, voice: str = "eleven", script: dict | None = None) -> dict:
+               region_name: str, voice: str = "eleven", script: dict | None = None,
+               recent_styles: list[str] | None = None) -> dict:
     """Write `out` = spoken intro + share-card video. Returns the script used."""
-    script = script or write_script(it, info)
-    parts = [speak(script["hook"], voice), speak(script["headline"], voice), speak(script["sting"], voice)]
+    script = script or write_script(it, info, recent_styles)
+    parts = [speak(script["hook"], voice, "hook"), speak(script["headline"], voice), speak(script["sting"], voice)]
     durs = [_dur(p) for p in parts]
     t_hook = durs[0] + GAP                       # hook screen until the headline starts
     total = sum(durs) + GAP * 2 + 0.45           # a breath before the radio starts
