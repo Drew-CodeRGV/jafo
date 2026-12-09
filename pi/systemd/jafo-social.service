@@ -1,0 +1,14 @@
+[Unit]
+Description=jafo — post the top story of the last 3 hours to Instagram (hub only)
+After=network-online.target jafo-web.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/home/ubuntu/jafo/.env
+EnvironmentFile=-/var/jafo/.env.instagram
+Environment=JAFO_DATA_DIR=/var/jafo
+Nice=10
+TimeoutStartSec=15min
+ExecStart=/var/jafo/venv-services/bin/python /home/ubuntu/jafo/pi/services/social_post.py

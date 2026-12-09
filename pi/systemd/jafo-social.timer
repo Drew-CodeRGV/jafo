@@ -1,0 +1,11 @@
+[Unit]
+Description=jafo — top-story Instagram post every 3 hours (hub only)
+
+[Timer]
+# 12a, 3a, 6a, 9a, 12p, 3p, 6p, 9p Central, a few minutes past so the enricher has caught up
+OnCalendar=*-*-* 00/3:07:00 America/Chicago
+Persistent=false
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

@@ -361,6 +361,11 @@ Gotchas:
   after layout changes). A render costs ~45 s CPU: one at a time, niced, capped at
   `JAFO_SHARE_RENDERS_PER_HOUR` (40) / `_PER_IP_HOUR` (8); owners exempt. Sensitive incidents get a
   softened card with no audio/transcript. Fonts (OFL Bricolage Grotesque + Public Sans) in `pi/web/fonts/`.
+- **Auto-post top story (hub):** `pi/services/social_post.py` via `jafo-social.timer` (every 3 h at :07 Central).
+  Picks the highest-scoring incident of the last `JAFO_SOCIAL_WINDOW` (3h) using a Python port of
+  `newsworthy.js` (keep in sync), skips sensitive/never-news/already-posted (`DATA_DIR/social/posted.json`),
+  renders its share-card mp4 and publishes it as an Instagram Reel (Graph API, creds in `/var/jafo/.env.instagram`).
+  Nothing newsworthy -> no post. `--dry-run` / `JAFO_SOCIAL_DRY_RUN=1` to test; logs in `journalctl -u jafo-social`.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from
