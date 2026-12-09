@@ -366,6 +366,11 @@ Gotchas:
   `newsworthy.js` (keep in sync), skips sensitive/never-news/already-posted (`DATA_DIR/social/posted.json`),
   renders its share-card mp4 and publishes it as an Instagram Reel (Graph API, creds in `/var/jafo/.env.instagram`).
   Nothing newsworthy -> no post. `--dry-run` / `JAFO_SOCIAL_DRY_RUN=1` to test; logs in `journalctl -u jafo-social`.
+  **Spoken lead-in** (`pi/services/social_voice.py`): Claude Haiku writes a hook + spoken headline, a rotating
+  sting (`JAFO_SOCIAL_STINGS`, "a|b|c") closes it; Drew's ElevenLabs clone (`ELEVENLABS_API_KEY`,
+  `JAFO_ELEVEN_VOICE`="Drew Too") reads them; intro = hook screen, then the card with an "up next" panel, joined
+  in front of the card mp4 and served from `/m/` (otter output dir). No ElevenLabs key -> plain card.
+  `JAFO_SOCIAL_VOICE=piper` = stand-in voice for previews, never posts. Script + video saved in posted.json.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from

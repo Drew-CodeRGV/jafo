@@ -38,6 +38,13 @@ IG_TOKEN = os.environ.get("JAFO_IG_ACCESS_TOKEN", "").strip()
 IG_GRAPH = os.environ.get("JAFO_IG_GRAPH_VERSION", "v21.0").strip()
 MIN_SCORE = int(os.environ.get("JAFO_SOCIAL_MIN_SCORE", "3"))
 UA = "jafo-social/1"
+# finished Reels go where nginx serves /m/ (the otter output dir, reaped after 12 h)
+REEL_DIR = Path(os.environ.get("JAFO_SOCIAL_REEL_DIR", "/var/jafo/otter/output"))
+REEL_BASE = os.environ.get("JAFO_IG_PUBLIC_BASE", f"{PUBLIC}/m").rstrip("/")
+VOICE = os.environ.get("JAFO_SOCIAL_VOICE", "eleven")   # eleven | piper (stand-in, dry runs only)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import social_voice as V  # noqa: E402
 
 # ---- newsworthy.js, ported -------------------------------------------------------------
 _BIG = re.compile(r"\b(" + "|".join([
@@ -164,6 +171,24 @@ def publish_reel(video_url: str, caption: str) -> str:
     return f"{mid} {link}".strip()
 
 
+def fetch(url: str, dest: Path, timeout: int = 300) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        tmp = dest.with_suffix(dest.suffix + ".part")
+        tmp.write_bytes(r.read())
+        tmp.replace(dest)
+
+
+def region_name(slug: str) -> str:
+    try:
+        import sqlite3
+        c = sqlite3.connect(f"file:{DATA_DIR / 'jafo.db'}?mode=ro", uri=True, timeout=10)
+        row = c.execute("SELECT name FROM regions WHERE slug = ?", (slug,)).fetchone()
+        return row[0] if row else slug.upper()
+    except Exception:
+        return slug.upper()
+
+
 def caption_for(info: dict) -> str:
     cap = (info.get("caption") or "").strip()
     cap = cap.replace("Hear the radio traffic:", "Hear the radio traffic (link in bio):")
@@ -194,19 +219,39 @@ def run_region(region: str, window: str, dry: bool, at: int | None, st: dict) ->
         if not info.get("video"):
             log(f"[{region}] #{it['id']} has no radio audio; trying the next one")
             continue
-        # render (or reuse) the video locally so Meta's fetch is a fast cached file
+        # render (or reuse) the card video locally, then put Drew's spoken lead-in in front of it
         t0 = time.time()
-        req = urllib.request.Request(info["mp4"].replace(PUBLIC, LOCAL, 1), headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            size = len(r.read())
-        log(f"[{region}] video ready: {size // 1024} KB in {time.time() - t0:.0f} s")
-        video_url = info["mp4"]
+        work = DATA_DIR / "social" / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        card_mp4, card_png = work / f"{it['id']}.card.mp4", work / f"{it['id']}.card.png"
+        fetch(info["mp4"].replace(PUBLIC, LOCAL, 1), card_mp4)
+        fetch(info["png"].replace(PUBLIC, LOCAL, 1), card_png)
+        log(f"[{region}] card video ready: {card_mp4.stat().st_size // 1024} KB in {time.time() - t0:.0f} s")
+        video_url, script = info["mp4"], None
+        if V.have_voice() or VOICE == "piper":
+            try:
+                t0 = time.time()
+                name = f"jafo-reel-{it['id']}-{int(time.time())}.mp4"
+                reel = REEL_DIR / name
+                script = V.build_reel(it, info, card_png, card_mp4, reel, region_name(region), voice=VOICE)
+                video_url = f"{REEL_BASE}/{name}"
+                log(f"[{region}] lead-in ({VOICE}, {script['intro_sec']} s, {time.time() - t0:.0f} s to build):\n"
+                    f"    hook:     {script['hook']}\n    headline: {script['headline']}\n    sting:    {script['sting']}\n"
+                    f"    file:     {reel}")
+            except Exception as e:
+                log(f"[{region}] lead-in failed, posting the plain card: {e}")
+        else:
+            log(f"[{region}] no ELEVENLABS_API_KEY; posting the plain card (no spoken lead-in)")
         cap = caption_for(info)
         if dry:
             log(f"[{region}] DRY RUN, would post {video_url}\n---\n{cap}\n---")
+            st.setdefault("dry_runs", []).append({"at": int(time.time()), "id": it["id"], "video": video_url, "script": script})
+            st["dry_runs"] = st["dry_runs"][-20:]
+            save_state(st)
             return
         res = publish_reel(video_url, cap)
-        posted[str(it["id"])] = {"at": int(time.time()), "region": region, "title": it.get("title"), "ig": res}
+        posted[str(it["id"])] = {"at": int(time.time()), "region": region, "title": it.get("title"), "ig": res,
+                                 "video": video_url, "script": script}
         save_state(st)
         log(f"[{region}] posted #{it['id']} -> {res}")
         return
@@ -221,6 +266,9 @@ def main() -> int:
     ap.add_argument("--at", type=int, help="replay: pick as of this unix time (implies --dry-run)")
     a = ap.parse_args()
     dry = a.dry_run or bool(a.at) or os.environ.get("JAFO_SOCIAL_DRY_RUN", "0") == "1"
+    if VOICE == "piper" and not dry:
+        log("JAFO_SOCIAL_VOICE=piper is a stand-in for previews; running as a dry run")
+        dry = True
     if not dry and not (IG_USER and IG_TOKEN):
         log("no JAFO_IG_USER_ID / JAFO_IG_ACCESS_TOKEN; running as a dry run")
         dry = True
