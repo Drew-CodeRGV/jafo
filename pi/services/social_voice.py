@@ -45,6 +45,9 @@ STINGS = [s.strip() for s in os.environ.get("JAFO_SOCIAL_STINGS", "|".join([
     "Here's what it sounded like over the air.",
 ])).split("|") if s.strip()]
 SCRIPT_MODEL = "claude-haiku-5-5"
+BREAKING_STING = os.environ.get("JAFO_BREAKING_STING", "Here's what's coming across the radio right now.")
+RED = (214, 32, 39)
+BANNER_Y = 298          # covers the card's kind pill row and date line; the headline starts below (~466)
 GAP = 0.35          # silence between hook / headline / sting
 W, H, FPS = 1080, 1920, 15
 
@@ -67,6 +70,10 @@ def have_voice() -> bool:
 # be paid off by real audio and nothing may be invented. ~8-12 spoken words = about 3 seconds.
 # Fields: id, name, template ({slots}), use = when it fits / what facts it needs, ex = a model line.
 HOOKS = [
+    {"id": "breaking", "name": "Breaking alert (only for breaking alerts)",
+     "template": "Breaking news in {town}: {what is closed or affected}.",
+     "use": "ONLY when told this is a breaking alert. Never for regular posts.",
+     "ex": "Breaking news in Pharr: Expressway 83 is shut down near Cage."},
     {"id": "numbers", "name": "The body count of trucks",
      "template": "{N} {unit type} and {N2} {other}, all headed to one {place}.",
      "use": "Big response. Needs real unit counts from the notes.",
@@ -180,6 +187,62 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["hook_st
                          "hook": {"type": "string"}, "headline": {"type": "string"}}}
 
 
+BREAKING_SYSTEM = """You decide whether a live emergency-radio incident in the Rio Grande Valley is \
+BREAKING NEWS for a local news account. Breaking means it is happening now and affects lots of \
+people beyond those directly involved. Say yes only when the notes clearly show one of:
+- an expressway / interstate / US highway / state highway (Expressway 83, I-2, I-69C, I-69E, US 77, \
+US 281, SH 107, SH 495 and similar) shut down or lanes closed or blocked;
+- a section of a city closed or blocked off (multiple blocks, a neighborhood, a major road through town);
+- a mass-impact event: evacuation or shelter-in-place, hazmat/chemical or gas release with evacuation, \
+explosion, multi-alarm fire, mass casualty or multiple victims, active shooter, school lockdown, \
+derailment, aircraft down, widespread flooding, major water or power outage.
+Say no for: a single crash or fire that only blocks a lane briefly or is already clearing, routine \
+traffic stops, alarms, medical calls, anything sensitive (deaths, self-harm, children hurt), and \
+anything the notes only hint at. Being wrong in public is worse than being late.
+banner_line: if yes, 4-9 words for an on-screen strip stating the impact, e.g. "Expressway 83 \
+eastbound closed at Ware Road" or "Evacuations near 10th and Nolana". Facts only, no private addresses."""
+
+BREAKING_SCHEMA = {"type": "object", "additionalProperties": False,
+                   "required": ["breaking", "category", "reason", "banner_line"],
+                   "properties": {"breaking": {"type": "boolean"},
+                                  "category": {"type": "string", "enum": ["highway_closure", "city_closure", "mass_impact", "none"]},
+                                  "reason": {"type": "string"}, "banner_line": {"type": "string"}}}
+
+
+def _notes(it: dict, info: dict | None = None) -> str:
+    return "\n".join([
+        f"Now (local): {_when_words(int(datetime.now(TZ).timestamp()))}",
+        f"First heard: {_when_words(it.get('first_at'))}; last radio traffic: {_when_words(it.get('last_at'))}",
+        f"Status: {it.get('status')}; closed: {it.get('closed')}",
+        f"Kind: {it.get('kind')}; type: {it.get('type') or ''}; severity: {it.get('severity') or ''}",
+        f"Headline: {(info or {}).get('title') or it.get('title')}",
+        f"Town: {it.get('city') or 'not stated'}; location: {it.get('location') or 'not stated'}",
+        f"Summary: {it.get('summary') or ''}",
+        f"Units: {json.dumps(it.get('units') or {})}; radio calls: {it.get('calls')}",
+        f"Latest radio line: {(it.get('last_line') or {}).get('text') or ''}",
+    ])
+
+
+def judge_breaking(it: dict) -> dict:
+    import anthropic
+    resp = anthropic.Anthropic().messages.create(
+        model=SCRIPT_MODEL, max_tokens=3000, system=BREAKING_SYSTEM,
+        messages=[{"role": "user", "content": _notes(it)}],
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": BREAKING_SCHEMA}},
+    )
+    if resp.stop_reason in ("refusal", "max_tokens"):
+        return {"breaking": False, "category": "none", "reason": f"judge stop {resp.stop_reason}", "banner_line": ""}
+    return json.loads(next((b.text for b in resp.content if b.type == "text"), "{}"))
+
+
+BREAKING_NOTE = """
+THIS IS A BREAKING ALERT (it is happening right now and affects a lot of people). Use hook_style \
+"breaking". The hook starts with "Breaking news" and says plainly what is closed or affected and \
+where ("Breaking news in Pharr: Expressway 83 is shut down near Cage."). No tease, no suspense \
+tricks; urgency comes from the facts. The headline adds what crews are doing and, only if the notes \
+say so, what people should avoid. Impact on screen: {banner}"""
+
+
 def _when_words(ts: int | None) -> str:
     if not ts:
         return "unknown"
@@ -187,7 +250,8 @@ def _when_words(ts: int | None) -> str:
     return t.strftime("%A %-I:%M %p")
 
 
-def write_script(it: dict, info: dict, recent_styles: list[str] | None = None) -> dict:
+def write_script(it: dict, info: dict, recent_styles: list[str] | None = None,
+                 breaking: dict | None = None) -> dict:
     """it = /api/live/incidents list item, info = share.json, recent_styles = hook styles used by
     the last few posts (so the feed doesn't open the same way twice in a row)."""
     import anthropic
@@ -202,7 +266,7 @@ def write_script(it: dict, info: dict, recent_styles: list[str] | None = None) -
         f"Units: {json.dumps(it.get('units') or {})}; radio calls: {it.get('calls')}",
         f"Latest radio line: {(it.get('last_line') or {}).get('text') or ''}",
         f"Recently used hook styles (avoid): {', '.join(recent) or 'none'}",
-    ])
+    ]) + (BREAKING_NOTE.format(banner=breaking.get("banner_line", "")) if breaking else "")
     client = anthropic.Anthropic()
     out = None
     for _ in range(2):           # one retry if the hook runs long
@@ -218,7 +282,7 @@ def write_script(it: dict, info: dict, recent_styles: list[str] | None = None) -
         if len(out.get("hook", "").split()) <= 13:
             break
         notes += "\nYour last hook was too long. Keep it to 12 words or fewer."
-    out["sting"] = STINGS[int(it.get("id") or 0) % len(STINGS)]
+    out["sting"] = BREAKING_STING if breaking else STINGS[int(it.get("id") or 0) % len(STINGS)]
     return out
 
 
@@ -306,7 +370,38 @@ def _wrap(draw, text, font, max_w):
     return lines
 
 
-def hook_frame(hook: str, kind: str, region_name: str, out: Path):
+def breaking_banner(out: Path, line: str = "") -> Path:
+    """Full-width red BREAKING NEWS strip (1080 x 84) with the impact line on a darker second row
+    (+ 64 px) when given. PNG with alpha."""
+    h = 84 + (64 if line else 0)
+    im = Image.new("RGBA", (W, h), RED + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, W, 5), fill=(255, 255, 255, 255))
+    d.text((80, 14), "BREAKING NEWS", font=_font("BricolageGrotesque-wght-800.ttf", 54), fill=(255, 255, 255, 255))
+    if line:
+        d.rectangle((0, 84, W, h), fill=(120, 12, 18, 255))
+        size = 36
+        fl = _font("PublicSans-wght-700.ttf", size)
+        while size > 24 and d.textlength(line, font=fl) > W - 160:
+            size -= 2
+            fl = _font("PublicSans-wght-700.ttf", size)
+        d.text((80, 84 + (64 - size) // 2 - 2), line, font=fl, fill=(255, 255, 255, 255))
+    im.save(out)
+    return out
+
+
+def banner_only(card_mp4: Path, out: Path):
+    """The card video with the red banner over it (used when there's no spoken lead-in)."""
+    with tempfile.TemporaryDirectory(prefix="jafo-brk-") as td:
+        b = breaking_banner(Path(td) / "b.png")
+        subprocess.run(["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", str(card_mp4), "-i", str(b),
+                        "-filter_complex", f"[0:v][1:v]overlay=0:{BANNER_Y}[v]", "-map", "[v]", "-map", "0:a",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",
+                        "-c:a", "copy", "-movflags", "+faststart", "-threads", "2", str(out)],
+                       check=True, timeout=600)
+
+
+def hook_frame(hook: str, kind: str, region_name: str, out: Path, breaking: dict | None = None):
     col = KIND.get(kind, KIND["other"])
     im = Image.new("RGB", (W, H), BG)
     # kind-colour glow from the top
@@ -336,14 +431,18 @@ def hook_frame(hook: str, kind: str, region_name: str, out: Path):
     for ln in lines:
         d.text((80, y), ln, font=f, fill=INK)
         y += lh
-    d.text((80, H - 300), "Real radio traffic, coming up", font=_font("PublicSans-wght-600.ttf", 38), fill=INK2)
+    d.text((80, H - 300), "Live radio traffic, coming up" if breaking else "Real radio traffic, coming up",
+           font=_font("PublicSans-wght-600.ttf", 38), fill=INK2)
+    if breaking:
+        b = Image.open(breaking_banner(out.with_suffix(".banner.png"), breaking.get("banner_line", ""))).convert("RGBA")
+        im.paste(b, (0, BANNER_Y), b)
     im.save(out)
 
 
 CARD = (19, 26, 41)
 
 
-def upnext_frame(card_png: Path, sting: str, n_calls: int, out: Path):
+def upnext_frame(card_png: Path, sting: str, n_calls: int, out: Path, breaking: dict | None = None):
     """The story card with its radio panel swapped for an "up next" note, shown while Drew
     reads the headline (so no radio quote is on screen before the radio starts)."""
     im = Image.open(card_png).convert("RGB")
@@ -374,15 +473,18 @@ def upnext_frame(card_png: Path, sting: str, n_calls: int, out: Path):
         y += int(size * 1.2)
     calls = f"{n_calls} radio call{'s' if n_calls != 1 else ''}, as they were heard"
     d.text((lx, y1 - 90), calls, font=_font("PublicSans-wght-600.ttf", 30), fill=INK2)
+    if breaking:
+        b = Image.open(breaking_banner(out.with_suffix(".banner.png"), breaking.get("banner_line", ""))).convert("RGBA")
+        im.paste(b, (0, BANNER_Y), b)
     im.save(out)
 
 
 # ---- 4. assemble -----------------------------------------------------------------------
 def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
                region_name: str, voice: str = "eleven", script: dict | None = None,
-               recent_styles: list[str] | None = None) -> dict:
+               recent_styles: list[str] | None = None, breaking: dict | None = None) -> dict:
     """Write `out` = spoken intro + share-card video. Returns the script used."""
-    script = script or write_script(it, info, recent_styles)
+    script = script or write_script(it, info, recent_styles, breaking)
     parts = [speak(script["hook"], voice, "hook"), speak(script["headline"], voice), speak(script["sting"], voice)]
     durs = [_dur(p) for p in parts]
     t_hook = durs[0] + GAP                       # hook screen until the headline starts
@@ -390,9 +492,9 @@ def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
     with tempfile.TemporaryDirectory(prefix="jafo-reel-") as td:
         td = Path(td)
         hook_png = td / "hook.png"
-        hook_frame(script["hook"], it.get("kind") or "other", region_name, hook_png)
+        hook_frame(script["hook"], it.get("kind") or "other", region_name, hook_png, breaking)
         story_png = td / "story.png"
-        upnext_frame(card_png, script["sting"], int(info.get("clips") or 0), story_png)
+        upnext_frame(card_png, script["sting"], int(info.get("clips") or 0), story_png, breaking)
         # voice: hook, gap, headline, gap, sting, tail -> one 48 kHz stereo track
         flt = []
         for i in range(3):
@@ -417,8 +519,13 @@ def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
         subprocess.run(cmd, check=True, timeout=300)
         # join intro + card (re-encode once: safe across encoder settings, ~30 s CPU)
         tmp = out.with_suffix(".tmp.mp4")
+        join_in, join_f = [], "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]"
+        if breaking:    # banner stays on through the radio traffic
+            join_in = ["-i", str(breaking_banner(td / "banner.png", breaking.get("banner_line", "")))]
+            join_f = (f"[1:v][2:v]overlay=0:{BANNER_Y}[cv];"
+                      "[0:v][0:a][cv][1:a]concat=n=2:v=1:a=1[v][a]")
         subprocess.run(["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", str(intro), "-i", str(card_mp4),
-                        "-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]",
+                        *join_in, "-filter_complex", join_f,
                         "-map", "[v]", "-map", "[a]", "-r", str(FPS),
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart",

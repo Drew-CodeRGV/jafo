@@ -11,4 +11,4 @@ EnvironmentFile=-/var/jafo/.env.instagram
 Environment=JAFO_DATA_DIR=/var/jafo
 Nice=10
 TimeoutStartSec=15min
-ExecStart=/var/jafo/venv-services/bin/python /home/ubuntu/jafo/pi/services/social_post.py
+ExecStart=/usr/bin/flock -w 900 /var/jafo/social/post.lock /var/jafo/venv-services/bin/python /home/ubuntu/jafo/pi/services/social_post.py

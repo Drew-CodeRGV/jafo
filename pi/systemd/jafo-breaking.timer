@@ -1,0 +1,10 @@
+[Unit]
+Description=jafo — breaking-news check every 5 minutes (hub only)
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

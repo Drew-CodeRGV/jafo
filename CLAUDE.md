@@ -372,6 +372,12 @@ Gotchas:
   `JAFO_ELEVEN_VOICE`="Drew Too") reads them; intro = hook screen, then the card with an "up next" panel, joined
   in front of the card mp4 and served from `/m/` (otter output dir). No ElevenLabs key -> plain card.
   `JAFO_SOCIAL_VOICE=piper` = stand-in voice for previews, never posts. Script + video saved in posted.json.
+  **Breaking alerts:** `jafo-breaking.timer` (every 5 min, `social_post.py --breaking`, shares a flock with
+  jafo-social). Live incidents only (radio in last 30 min); regex shortlist (highway + closed, area closures,
+  evacuations, hazmat, MCI, multi-alarm...) -> strict Haiku judge (`judge_breaking`, cached per incident) ->
+  post at once with a red BREAKING NEWS banner + impact line, "Breaking news in <town>: ..." hook. Caps
+  `JAFO_BREAKING_MAX_PER_DAY` (4), `JAFO_BREAKING_GAP_MIN` (30). `JAFO_BREAKING_DRY_RUN=1` holds them;
+  `--sample-breaking <id>` renders one as if live.
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from

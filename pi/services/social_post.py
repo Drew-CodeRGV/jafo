@@ -196,6 +196,128 @@ def caption_for(info: dict) -> str:
 
 
 # ---- main ------------------------------------------------------------------------------
+def post_incident(region: str, it: dict, info: dict, dry: bool, st: dict, breaking: dict | None = None) -> bool:
+    """Render (card + spoken lead-in) and publish one incident. breaking = the judge's verdict
+    for a breaking alert (red banner, breaking script, BREAKING caption). Returns True if posted
+    (or would have been, in a dry run)."""
+    posted = st.setdefault("posted", {})
+    t0 = time.time()
+    work = DATA_DIR / "social" / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    card_mp4, card_png = work / f"{it['id']}.card.mp4", work / f"{it['id']}.card.png"
+    fetch(info["mp4"].replace(PUBLIC, LOCAL, 1), card_mp4)
+    fetch(info["png"].replace(PUBLIC, LOCAL, 1), card_png)
+    log(f"[{region}] card video ready: {card_mp4.stat().st_size // 1024} KB in {time.time() - t0:.0f} s")
+    video_url, script = info["mp4"], None
+    name = f"jafo-{'breaking' if breaking else 'reel'}-{it['id']}-{int(time.time())}.mp4"
+    reel = REEL_DIR / name
+    if V.have_voice() or VOICE == "piper":
+        try:
+            t0 = time.time()
+            recent = [v.get("script", {}).get("hook_style") for v in sorted(
+                posted.values(), key=lambda v: v.get("at", 0)) if isinstance(v.get("script"), dict)]
+            script = V.build_reel(it, info, card_png, card_mp4, reel, region_name(region), voice=VOICE,
+                                  recent_styles=recent, breaking=breaking)
+            video_url = f"{REEL_BASE}/{name}"
+            log(f"[{region}] lead-in ({VOICE}, {script['intro_sec']} s, {time.time() - t0:.0f} s to build):\n"
+                f"    hook:     [{script.get('hook_style')}] {script['hook']}\n    headline: {script['headline']}\n"
+                f"    sting:    {script['sting']}\n    file:     {reel}")
+        except Exception as e:
+            log(f"[{region}] lead-in failed, posting the card without it: {e}")
+    else:
+        log(f"[{region}] no ELEVENLABS_API_KEY; posting the card without a spoken lead-in")
+    if breaking and video_url == info["mp4"]:          # no lead-in: still put the banner on
+        try:
+            V.banner_only(card_mp4, reel)
+            video_url = f"{REEL_BASE}/{name}"
+        except Exception as e:
+            log(f"[{region}] banner overlay failed: {e}")
+    cap = caption_for(info)
+    if breaking:
+        cap = f"\U0001F534 BREAKING: {breaking.get('banner_line') or info.get('title')}\n\n" + cap
+    if dry:
+        log(f"[{region}] DRY RUN, would post {video_url}\n---\n{cap}\n---")
+        st.setdefault("dry_runs", []).append({"at": int(time.time()), "id": it["id"], "video": video_url,
+                                              "script": script, "breaking": breaking})
+        st["dry_runs"] = st["dry_runs"][-20:]
+        save_state(st)
+        return True
+    res = publish_reel(video_url, cap)
+    posted[str(it["id"])] = {"at": int(time.time()), "region": region, "title": it.get("title"), "ig": res,
+                             "video": video_url, "script": script, "breaking": breaking}
+    save_state(st)
+    log(f"[{region}] posted{' BREAKING' if breaking else ''} #{it['id']} -> {res}")
+    return True
+
+
+# ---- breaking alerts ------------------------------------------------------------------
+# Checked every 5 minutes (jafo-breaking.timer). Cheap regex shortlist, then a strict Claude check,
+# then post at once with the red banner. Only live incidents (radio traffic in the last 30 min).
+_HWY = re.compile(r"\b(expressway|expwy|interstate|i-?\s?(?:2|69[ce]?)\b|u\.?s\.?\s?(?:83|77|281)\b|highway|hwy|"
+                  r"frontage|bypass|spur|state highway|sh\s?\d+|loop)\b", re.I)
+_CLOSED = re.compile(r"\b(clos(?:ed|ing|ure)|shut(?:ting)? down|blocked|blocking|all lanes|lanes? (?:closed|blocked)|"
+                     r"divert\w*|rerout\w*|detour|shut the road|traffic (?:stopped|backed up|at a standstill))\b", re.I)
+_AREA = re.compile(r"\b(evacuat\w*|shelter[- ]in[- ]place|perimeter|cordon\w*|blocked off|road ?block\w*|"
+                   r"several blocks|neighborhood|boil[- ]water|water main|power outage|outage|lockdown|"
+                   r"mass casualty|mci|multiple (?:patients|victims|casualties)|active shooter|hazmat|haz-mat|"
+                   r"chemical|explosion|derail\w*|plane crash|aircraft down|tornado|flash flood\w*|flooded|"
+                   r"(?:second|third|2nd|3rd|multiple) alarm|gas leak)\b", re.I)
+BREAKING_MAX_DAY = int(os.environ.get("JAFO_BREAKING_MAX_PER_DAY", "4"))
+BREAKING_GAP_MIN = int(os.environ.get("JAFO_BREAKING_GAP_MIN", "30"))
+
+
+def breaking_shortlist(it: dict) -> bool:
+    text = " ".join(str(it.get(k) or "") for k in ("title", "type", "summary", "location")) + " " + \
+        str((it.get("last_line") or {}).get("text") or "")
+    units = sum(int(v or 0) for v in (it.get("units") or {}).values())
+    if it.get("sensitive") or it.get("softened"):
+        return False
+    road = bool(_HWY.search(text) and _CLOSED.search(text))
+    area = bool(_AREA.search(text))
+    return (road or area) and (units >= 4 or it.get("severity") in ("high", "critical"))
+
+
+def run_breaking(region: str, dry: bool, st: dict) -> None:
+    now = int(time.time())
+    posted = st.setdefault("posted", {})
+    judged = st.setdefault("judged", {})
+    recent_breaking = [v["at"] for v in posted.values() if v.get("breaking") and now - v.get("at", 0) < 86400]
+    if len(recent_breaking) >= BREAKING_MAX_DAY:
+        return log(f"[{region}] breaking: daily cap ({BREAKING_MAX_DAY}) reached")
+    if recent_breaking and now - max(recent_breaking) < BREAKING_GAP_MIN * 60:
+        return log(f"[{region}] breaking: last alert under {BREAKING_GAP_MIN} min ago")
+    items = get_json(f"{LOCAL}/api/live/incidents?" + urllib.parse.urlencode(
+        {"region": region, "window": "active", "limit": 300})).get("items", [])
+    live = [i for i in items if now - int(i.get("last_at") or 0) <= 30 * 60
+            and now - int(i.get("first_at") or 0) <= 4 * 3600 and str(i["id"]) not in posted]
+    short = [i for i in live if breaking_shortlist(i)]
+    for it in short:
+        key = str(it["id"])
+        sig = f"{it.get('title')}|{it.get('summary')}"
+        j = judged.get(key) or {"n": 0}
+        if j.get("sig") == sig or j["n"] >= 4:
+            if not (j.get("verdict") or {}).get("breaking"):
+                continue
+        else:
+            j = {"n": j["n"] + 1, "sig": sig, "at": now, "verdict": V.judge_breaking(it)}
+            judged[key] = j
+            save_state(st)
+            log(f"[{region}] breaking check #{key} {it.get('title')!r}: {j['verdict']}")
+        v = j["verdict"]
+        if not v.get("breaking"):
+            continue
+        info = get_json(f"{LOCAL}/api/live/incidents/{it['id']}/share.json")
+        if info.get("sensitive") or not info.get("video"):
+            log(f"[{region}] breaking #{key}: {'sensitive' if info.get('sensitive') else 'no radio audio yet'}, waiting")
+            continue
+        post_incident(region, it, info, dry, st, breaking=v)
+        return
+    # keep the judged cache small
+    for k in [k for k, j in judged.items() if now - j.get("at", 0) > 2 * 86400]:
+        judged.pop(k, None)
+    log(f"[{region}] breaking: {len(live)} live, {len(short)} shortlisted, nothing to alert")
+
+
 def run_region(region: str, window: str, dry: bool, at: int | None, st: dict) -> None:
     q = {"region": region, "window": window, "limit": 300}
     if at:
@@ -219,45 +341,8 @@ def run_region(region: str, window: str, dry: bool, at: int | None, st: dict) ->
         if not info.get("video"):
             log(f"[{region}] #{it['id']} has no radio audio; trying the next one")
             continue
-        # render (or reuse) the card video locally, then put Drew's spoken lead-in in front of it
-        t0 = time.time()
-        work = DATA_DIR / "social" / "work"
-        work.mkdir(parents=True, exist_ok=True)
-        card_mp4, card_png = work / f"{it['id']}.card.mp4", work / f"{it['id']}.card.png"
-        fetch(info["mp4"].replace(PUBLIC, LOCAL, 1), card_mp4)
-        fetch(info["png"].replace(PUBLIC, LOCAL, 1), card_png)
-        log(f"[{region}] card video ready: {card_mp4.stat().st_size // 1024} KB in {time.time() - t0:.0f} s")
-        video_url, script = info["mp4"], None
-        if V.have_voice() or VOICE == "piper":
-            try:
-                t0 = time.time()
-                name = f"jafo-reel-{it['id']}-{int(time.time())}.mp4"
-                reel = REEL_DIR / name
-                recent = [v.get("script", {}).get("hook_style") for v in sorted(
-                    posted.values(), key=lambda v: v.get("at", 0)) if isinstance(v.get("script"), dict)]
-                script = V.build_reel(it, info, card_png, card_mp4, reel, region_name(region), voice=VOICE,
-                                      recent_styles=recent)
-                video_url = f"{REEL_BASE}/{name}"
-                log(f"[{region}] lead-in ({VOICE}, {script['intro_sec']} s, {time.time() - t0:.0f} s to build):\n"
-                    f"    hook:     [{script.get('hook_style')}] {script['hook']}\n    headline: {script['headline']}\n    sting:    {script['sting']}\n"
-                    f"    file:     {reel}")
-            except Exception as e:
-                log(f"[{region}] lead-in failed, posting the plain card: {e}")
-        else:
-            log(f"[{region}] no ELEVENLABS_API_KEY; posting the plain card (no spoken lead-in)")
-        cap = caption_for(info)
-        if dry:
-            log(f"[{region}] DRY RUN, would post {video_url}\n---\n{cap}\n---")
-            st.setdefault("dry_runs", []).append({"at": int(time.time()), "id": it["id"], "video": video_url, "script": script})
-            st["dry_runs"] = st["dry_runs"][-20:]
-            save_state(st)
+        if post_incident(region, it, info, dry, st):
             return
-        res = publish_reel(video_url, cap)
-        posted[str(it["id"])] = {"at": int(time.time()), "region": region, "title": it.get("title"), "ig": res,
-                                 "video": video_url, "script": script}
-        save_state(st)
-        log(f"[{region}] posted #{it['id']} -> {res}")
-        return
     log(f"[{region}] nothing to post")
 
 
@@ -266,16 +351,19 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--region", action="append")
     ap.add_argument("--window", default=os.environ.get("JAFO_SOCIAL_WINDOW", "3h"))
+    ap.add_argument("--breaking", action="store_true", help="check for breaking alerts (every 5 min)")
+    ap.add_argument("--sample-breaking", type=int, metavar="ID", help="render a breaking alert for this incident (dry run)")
     ap.add_argument("--at", type=int, help="replay: pick as of this unix time (implies --dry-run)")
     a = ap.parse_args()
-    dry = a.dry_run or bool(a.at) or os.environ.get("JAFO_SOCIAL_DRY_RUN", "0") == "1"
+    dry = a.dry_run or bool(a.at) or bool(a.sample_breaking) or os.environ.get("JAFO_SOCIAL_DRY_RUN", "0") == "1" \
+        or (a.breaking and os.environ.get("JAFO_BREAKING_DRY_RUN", "0") == "1")
     if VOICE == "piper" and not dry:
         log("JAFO_SOCIAL_VOICE=piper is a stand-in for previews; running as a dry run")
         dry = True
     if not dry and not (IG_USER and IG_TOKEN):
         log("no JAFO_IG_USER_ID / JAFO_IG_ACCESS_TOKEN; running as a dry run")
         dry = True
-    if not dry:
+    if not dry and not a.breaking:
         try:
             who = graph("GET", IG_USER, {"fields": "username"}, timeout=30)
             log(f"posting as @{who.get('username')}")
@@ -287,7 +375,20 @@ def main() -> int:
     rc = 0
     for region in regions:
         try:
-            run_region(region, a.window, dry, a.at, st)
+            if a.sample_breaking:
+                items = get_json(f"{LOCAL}/api/live/incidents?" + urllib.parse.urlencode(
+                    {"region": region, "window": "7d", "limit": 1000})).get("items", [])
+                it = next(i for i in items if i["id"] == a.sample_breaking)
+                now = int(time.time())     # judge and script it as if it were still live
+                it = dict(it, closed=False, status="on_scene", first_at=now - 1800, last_at=now - 120)
+                v = V.judge_breaking(it)
+                log(f"[{region}] judge: {v}")
+                v["breaking"] = True
+                post_incident(region, it, get_json(f"{LOCAL}/api/live/incidents/{it['id']}/share.json"), True, st, v)
+            elif a.breaking:
+                run_breaking(region, dry, st)
+            else:
+                run_region(region, a.window, dry, a.at, st)
         except Exception as e:   # one region failing must not stop the others
             log(f"[{region}] FAILED: {e}")
             rc = 1

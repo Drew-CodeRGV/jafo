@@ -1,0 +1,15 @@
+[Unit]
+Description=jafo — breaking-news check: post closures / mass-impact incidents at once with a red banner (hub only)
+After=network-online.target jafo-web.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/home/ubuntu/jafo/.env
+EnvironmentFile=-/var/jafo/.env.instagram
+Environment=JAFO_DATA_DIR=/var/jafo
+Nice=10
+TimeoutStartSec=15min
+# shares a lock with jafo-social so two renders never run at once
+ExecStart=/usr/bin/flock -w 600 /var/jafo/social/post.lock /var/jafo/venv-services/bin/python /home/ubuntu/jafo/pi/services/social_post.py --breaking
