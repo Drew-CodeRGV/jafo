@@ -48,7 +48,7 @@ import social_voice as V  # noqa: E402
 
 # ---- newsworthy.js, ported -------------------------------------------------------------
 _BIG = re.compile(r"\b(" + "|".join([
-    r"shoot\w*", r"shots? fired", "gunfire", r"gunshots?", "gsw", r"stab\w*", "homicide", r"murder\w*",
+    r"shoot\w*", r"shots? fired", "gunfire", r"gunshots?", "gsw", r"stab(?:bed|bing|bings|s)?", "homicide", r"murder\w*",
     r"body (?:found|located)", "dead body", r"fatal\w*", "deceased", "killed", r"kidnap\w*", r"abduct\w*",
     "amber alert", "hostage", r"barricad\w*", "swat", "standoff", "manhunt", "armed",
     "robbery", r"carjack\w*", "bank", "pursuit", "chase", "evading", r"eject\w*", "pedestrian", "struck by", "hit by",
@@ -64,7 +64,7 @@ _BIG = re.compile(r"\b(" + "|".join([
     "multiple patients", "multiple victims", r"multiple injur\w*", "life ?flight", "air ?ambulance",
     "air ?evac", "careflight", "medevac", "helicopter", "trauma",
 ]) + r")\b", re.I)
-_MED_STRONG = [r"shoot\w*", r"shots? fired", r"gunshots?", "gsw", r"stab\w*", "homicide", r"drown\w*",
+_MED_STRONG = [r"shoot\w*", r"shots? fired", r"gunshots?", "gsw", r"stab(?:bed|bing|bings|s)?", "homicide", r"drown\w*",
                "water rescue", "mass casualty", "mci", "multiple patients", "multiple victims", r"multiple injur\w*",
                "explosion", "hazmat", r"electrocut\w*", "overdoses"]
 _MED_SUMMARY = re.compile(r"\b(" + "|".join(_MED_STRONG) + r")\b", re.I)

@@ -9,7 +9,7 @@
   "use strict";
   // events that make something a story regardless of category
   const BIG = new RegExp("\\b(" + [
-    "shoot\\w*", "shots? fired", "gunfire", "gunshots?", "gsw", "stab\\w*", "homicide", "murder\\w*",
+    "shoot\\w*", "shots? fired", "gunfire", "gunshots?", "gsw", "stab(?:bed|bing|bings|s)?", "homicide", "murder\\w*",
     "body (?:found|located)", "dead body", "fatal\\w*", "deceased", "killed", "kidnap\\w*", "abduct\\w*",
     "amber alert", "hostage", "barricad\\w*", "swat", "standoff", "manhunt", "armed",
     "robbery", "carjack\\w*", "bank", "pursuit", "chase", "evading", "eject\\w*", "pedestrian", "struck by", "hit by",
@@ -27,7 +27,7 @@
   ].join("|") + ")\\b", "i");
   // what a medical call needs to say to be part of a bigger story. Only strong words count in the
   // summary ("Fire" there is usually just the fire department responding).
-  const MED_STRONG = ["shoot\\w*", "shots? fired", "gunshots?", "gsw", "stab\\w*", "homicide", "drown\\w*",
+  const MED_STRONG = ["shoot\\w*", "shots? fired", "gunshots?", "gsw", "stab(?:bed|bing|bings|s)?", "homicide", "drown\\w*",
     "water rescue", "mass casualty", "mci", "multiple patients", "multiple victims", "multiple injur\\w*",
     "explosion", "hazmat", "electrocut\\w*", "overdoses"];
   const MED_SUMMARY = new RegExp("\\b(" + MED_STRONG.join("|") + ")\\b", "i");
