@@ -72,6 +72,9 @@ _MED_TITLE = re.compile(r"\b(" + "|".join(_MED_STRONG + [r"assault\w*", r"fatal\
                         r"extricat\w*", "house fire", "structure fire", "collision", "crash", "fell from",
                         "construction"]) + r")\b", re.I)
 _NOTHING = re.compile(r"\b(no fire|false|unfounded|nothing (?:found|showing)|cancel+ed|no smoke|alarm only|accidental)\b", re.I)
+# the call turned out to be nothing (summary wording); keeps "no patient found" calls off Instagram
+_FIZZLED = re.compile(r"\b(no patient (?:was )?(?:found|located|on scene|at the scene)|unable to locate|gone on arrival|"
+                      r"nothing found|no (?:fire|smoke) (?:found|showing)|false alarm|unfounded|cancel+ed (?:the )?call)\b", re.I)
 _ROUTINE = re.compile(r"\b(alarm|false alarm|smoke detector|co detector|dumpster|trash|controlled burn|burn ban|cooking|stove|odor investigation|traffic stop|disabled vehicle|stalled|lift assist|welfare|noise|parking|flag down|citizen assist|utility|locate|animal|loose (?:dog|livestock|cattle)|minor|no injur\w*|non-injury|fender|private property)\b", re.I)
 _SEV = {"critical": 3, "high": 2, "medium": 1, "low": -1}
 _KIND = {"violence": 1, "fire": 1, "traffic": 0, "property": 0, "suspicious": -1, "medical": 0, "other": -1}
@@ -88,7 +91,7 @@ def news_score(it: dict) -> tuple[int, bool, str]:
         return (4, True, m.group(0)) if m else (0, False, "medical")
     if it.get("softened") or it.get("sensitive"):
         return 0, False, "sensitive"
-    if _NOTHING.search(title_type):
+    if _NOTHING.search(title_type) or _FIZZLED.search(it.get("summary") or ""):
         return 0, False, "nothing"
     if _ROUTINE.search(" ".join(str(it.get(k) or "") for k in ("type", "title"))) and not big:
         return 0, False, "routine"
