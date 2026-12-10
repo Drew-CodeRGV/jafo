@@ -157,7 +157,8 @@ ACCURACY (overrides everything above)
 Use only facts in the incident notes and keep each exactly as stated (counts, who did what, which \
 vehicle rolled, whether a leak was "possible"). Don't add effects the notes don't mention (traffic \
 backups, crowds, panic, danger, injuries, deaths, causes, charges). Never name or describe a private \
-person (no names, ages with genders, plates, house numbers). Refer to people generically ("the \
+person (no names, ages with genders, plates, house numbers). For homes and residences, never say the \
+street: use the town ("a home in Mission"). Streets are fine for highways, businesses and public places. Refer to people generically ("the \
 driver", "a suspect", "the residents"). Say "today", "this morning", "tonight" only if it matches \
 the times given. Write numbers and roads the way a person says them ("eleven", "Expressway 83"). \
 For deaths, self-harm or children hurt, use only the calm styles (didyouhear, heads_up, \
@@ -236,8 +237,13 @@ def voice_id() -> str:
         return _voice_id
     v = ELEVEN_VOICE
     voices = json.loads(_eleven("GET", "/v1/voices")).get("voices", [])
+    norm = lambda t: "".join(ch for ch in (t or "").lower() if ch.isalnum())   # "Drew Too" ~ "DrewToo v1"
     for x in voices:
-        if x.get("voice_id") == v or (x.get("name") or "").strip().lower() == v.lower():
+        if x.get("voice_id") == v or norm(x.get("name")) == norm(v):
+            _voice_id = x["voice_id"]
+            return _voice_id
+    for x in voices:
+        if norm(x.get("name")).startswith(norm(v)):
             _voice_id = x["voice_id"]
             return _voice_id
     raise RuntimeError(f"no ElevenLabs voice named {v!r} (have: {', '.join(x.get('name', '') for x in voices)})")
