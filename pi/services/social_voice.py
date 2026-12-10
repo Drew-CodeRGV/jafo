@@ -345,6 +345,41 @@ def speak(text: str, voice: str = "eleven", read: str = "anchor") -> Path:
     return out
 
 
+def speak_take(script: dict, voice: str = "eleven") -> tuple[Path, float]:
+    """Read hook + headline + sting as ONE take, so the delivery flows like an anchor read instead
+    of three separately generated clips stitched together. Returns (audio, seconds when the
+    headline starts) so the hook screen can hand over to the story card on the right word."""
+    hook, head, sting = script["hook"].strip(), script["headline"].strip(), script["sting"].strip()
+    VOICE_CACHE.mkdir(parents=True, exist_ok=True)
+    if voice == "piper":                       # stand-in: no timestamps, stitch three clips
+        parts = [speak(hook, voice), speak(head, voice), speak(sting, voice)]
+        out = VOICE_CACHE / ("take-" + hashlib.sha1("|".join(map(str, parts)).encode()).hexdigest()[:16] + ".wav")
+        if not out.exists():
+            subprocess.run(["ffmpeg", "-y", "-v", "error", *sum((["-i", str(p)] for p in parts), []),
+                            "-filter_complex", "".join(f"[{i}:a]apad=pad_dur={GAP}[p{i}];" for i in range(3))
+                            + "[p0][p1][p2]concat=n=3:v=0:a=1", str(out)], check=True)
+        return out, _dur(parts[0]) + GAP
+    text = f'{hook} <break time="0.45s" /> {head} <break time="0.4s" /> {sting}'
+    key = hashlib.sha1(f"take|{ELEVEN_VOICE}|{ELEVEN_MODEL}|{text}".encode()).hexdigest()[:16]
+    out, meta = VOICE_CACHE / f"take-{key}.mp3", VOICE_CACHE / f"take-{key}.json"
+    if not (out.exists() and meta.exists()):
+        import base64
+        r = json.loads(_eleven("POST", f"/v1/text-to-speech/{voice_id()}/with-timestamps?output_format=mp3_44100_128", {
+            "text": text, "model_id": ELEVEN_MODEL, "voice_settings": READS["anchor"],
+        }, timeout=180))
+        al = r.get("alignment") or r.get("normalized_alignment") or {}
+        chars = "".join(al.get("characters") or [])
+        starts = al.get("character_start_times_seconds") or []
+        i = chars.find(head[:24])
+        split = (starts[i] - 0.12) if i > 0 and i < len(starts) else None
+        out.write_bytes(base64.b64decode(r["audio_base64"]))
+        meta.write_text(json.dumps({"split": split}))
+    split = json.loads(meta.read_text()).get("split")
+    if not split:                              # no alignment: estimate from character share
+        split = _dur(out) * len(hook) / max(1, len(hook) + len(head) + len(sting)) + 0.3
+    return out, float(split)
+
+
 def _dur(p: Path) -> float:
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
                        capture_output=True, text=True, check=True)
@@ -485,27 +520,26 @@ def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
                recent_styles: list[str] | None = None, breaking: dict | None = None) -> dict:
     """Write `out` = spoken intro + share-card video. Returns the script used."""
     script = script or write_script(it, info, recent_styles, breaking)
-    parts = [speak(script["hook"], voice, "hook"), speak(script["headline"], voice), speak(script["sting"], voice)]
-    durs = [_dur(p) for p in parts]
-    t_hook = durs[0] + GAP                       # hook screen until the headline starts
-    total = sum(durs) + GAP * 2 + 0.45           # a breath before the radio starts
+    take, t_hook = speak_take(script, voice)
+    XF = 0.35                                    # hook screen -> story card crossfade
+    t_hook = max(t_hook, 1.5)
+    total = _dur(take) + 0.6                     # a breath before the radio starts
     with tempfile.TemporaryDirectory(prefix="jafo-reel-") as td:
         td = Path(td)
         hook_png = td / "hook.png"
         hook_frame(script["hook"], it.get("kind") or "other", region_name, hook_png, breaking)
         story_png = td / "story.png"
         upnext_frame(card_png, script["sting"], int(info.get("clips") or 0), story_png, breaking)
-        # voice: hook, gap, headline, gap, sting, tail -> one 48 kHz stereo track
-        flt = []
-        for i in range(3):
-            flt.append(f"[{i + 2}:a]aresample=48000,aformat=channel_layouts=stereo,"
-                       f"apad=pad_dur={GAP if i < 2 else 0.45}[a{i}]")
-        flt.append("[a0][a1][a2]concat=n=3:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11,"
-                   f"atrim=0:{total:.3f},aresample=48000[aout]")
-        # pictures: hook screen, then the story card, gentle zoom on each
-        flt.append(f"[0:v]scale={W}:{H},setsar=1,trim=0:{t_hook:.3f},setpts=PTS-STARTPTS[v0]")
-        flt.append(f"[1:v]scale={W}:{H},setsar=1,trim=0:{total - t_hook:.3f},setpts=PTS-STARTPTS[v1]")
-        flt.append("[v0][v1]concat=n=2:v=1:a=0,format=yuv420p[vout]")
+        flt = [
+            # voice: one take, levelled, soft 0.25 s fade at the very end, then a short breath
+            "[2:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,"
+            f"aresample=48000,apad=pad_dur=0.6,atrim=0:{total:.3f},"
+            f"afade=t=out:st={max(0.0, total - 0.85):.3f}:d=0.25[aout]",
+            f"[0:v]scale={W}:{H},setsar=1,fps={FPS},trim=0:{t_hook + XF / 2:.3f},setpts=PTS-STARTPTS[v0]",
+            f"[1:v]scale={W}:{H},setsar=1,fps={FPS},trim=0:{total - t_hook + XF:.3f},setpts=PTS-STARTPTS[v1]",
+            f"[v0][v1]xfade=transition=fade:duration={XF}:offset={max(0.1, t_hook - XF / 2):.3f},format=yuv420p[vout]",
+        ]
+        parts = [take]
         intro = td / "intro.mp4"
         cmd = ["nice", "-n", "10", "ffmpeg", "-y", "-v", "error",
                "-loop", "1", "-framerate", str(FPS), "-i", str(hook_png),
@@ -532,4 +566,5 @@ def build_reel(it: dict, info: dict, card_png: Path, card_mp4: Path, out: Path,
                         "-threads", "2", str(tmp)], check=True, timeout=600)
         os.replace(tmp, out)
     script["intro_sec"] = round(total, 1)
+    script["hook_ends"] = round(t_hook, 2)
     return script
