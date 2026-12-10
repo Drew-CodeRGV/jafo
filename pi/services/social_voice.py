@@ -239,8 +239,8 @@ BREAKING_NOTE = """
 THIS IS A BREAKING ALERT (it is happening right now and affects a lot of people). Use hook_style \
 "breaking". The hook starts with "Breaking news" and says plainly what is closed or affected and \
 where ("Breaking news in Pharr: Expressway 83 is shut down near Cage."). No tease, no suspense \
-tricks; urgency comes from the facts. The headline adds what crews are doing and, only if the notes \
-say so, what people should avoid. Impact on screen: {banner}"""
+tricks; urgency comes from the facts. The headline adds what crews are doing. Only tell people to avoid \
+the area or find another route if the notes say officials asked for that. Impact on screen: {banner}"""
 
 
 def _when_words(ts: int | None) -> str:
