@@ -68,9 +68,9 @@ def have_voice() -> bool:
 # Fields: id, name, template ({slots}), use = when it fits / what facts it needs, ex = a model line.
 HOOKS = [
     {"id": "numbers", "name": "The body count of trucks",
-     "template": "{N} {unit type}. {N2} {other}. One {place}.",
+     "template": "{N} {unit type} and {N2} {other}, all headed to one {place}.",
      "use": "Big response. Needs real unit counts from the notes.",
-     "ex": "Eleven fire units. Three ambulances. One wastewater plant."},
+     "ex": "Eleven fire units and three ambulances, all headed to one wastewater plant in Elsa."},
     {"id": "why_trucks", "name": "The question everyone nearby asked",
      "template": "Why were {N} {fire trucks / police units} at {place} {when}?",
      "use": "Visible response people may have seen. Needs a count and a place or town.",
@@ -80,9 +80,9 @@ HOOKS = [
      "use": "Only when the notes show the incident grew or changed (car fire spread, alarm became a real fire, stop became a chase).",
      "ex": "It started as a car fire in Donna. Then it reached a home."},
     {"id": "cold_open", "name": "Staccato cold open",
-     "template": "{Thing}. {Place}. {Time}.",
-     "use": "Any strong single event; three to five clipped fragments, no verbs needed.",
-     "ex": "A ruptured gas line. North McAllen. Ten this morning."},
+     "template": "{time}, {place}, and the call is {thing}.",
+     "use": "Any strong single event; set the scene like an anchor opening a segment.",
+     "ex": "Ten this morning in north McAllen, and the call is a ruptured gas line."},
     {"id": "you_were_there", "name": "If you were there",
      "template": "If you were on {road / in town} {when}, this is why.",
      "use": "Road closures, crashes, heavy response on a named road or area people drive.",
@@ -108,9 +108,9 @@ HOOKS = [
      "use": "Fallback for anything; withholds the what entirely so the headline lands it.",
      "ex": "Did you hear what happened at the Elsa wastewater plant today?"},
     {"id": "ran", "name": "The chase",
-     "template": "{Subject} ran. {Agency} followed.",
+     "template": "{Subject} decided to run, and {agency} wasn't far behind.",
      "use": "Pursuits, foot chases, fleeing a stop. Subject stays generic (the driver, a suspect).",
-     "ex": "The driver ran. DPS troopers followed."},
+     "ex": "A driver decided to run from DPS tonight, and troopers weren't far behind."},
     {"id": "ordinary_until", "name": "An ordinary day, until",
      "template": "Just another {weekday} {time of day} on {road / in town}. Until {event}.",
      "use": "Crashes, fires and leaks that interrupted a normal routine.",
@@ -144,12 +144,19 @@ the wording freely. Avoid the styles listed as recently used.
 - Open a loop: say something real and specific (a number, a place, a time, a striking word) and \
 withhold the part the radio and headline will pay off. Suspense comes from what you leave out, \
 never from things you make up.
-- 5 to 12 words. Must be speakable in about three seconds. Lead with the strongest word; no \
+- 6 to 14 words, speakable in about three seconds. Lead with the strongest detail; no \
 throat-clearing ("So,", "Okay,", "Breaking:"). No hashtags, emoji or exclamation marks.
+
+VOICE AND TONE
+Sound like a warm, conversational local TV news anchor talking to neighbors, not a movie trailer \
+and not a robot. Full, natural sentences with contractions ("here's", "didn't", "we're"); no clipped \
+fragment lists. Suspense comes from the anchor's tease ("and you'll want to hear how it ended"), not \
+from drama words.
 - Use the town. Local names make locals stop.
 
 THE HEADLINE
-- One short sentence, 8 to 16 words, as a calm news anchor would read it: what happened and where. \
+- One or two short, conversational sentences, 10 to 24 words in all, the way an anchor tells \
+viewers what happened and where ("Here's what we know: ..." or "Crews in Weslaco say ..."). \
 It closes the hook's loop, adds facts the hook held back, and doesn't reuse the hook's key phrase. \
 Leave out street numbers, unit numbers and minor details.
 
@@ -250,8 +257,8 @@ def voice_id() -> str:
 
 
 # hook: a little less stable / more style = more tension in the read; headline: steady anchor read
-READS = {"hook": {"stability": 0.32, "similarity_boost": 0.85, "style": 0.45, "use_speaker_boost": True},
-         "anchor": {"stability": 0.5, "similarity_boost": 0.85, "style": 0.15, "use_speaker_boost": True}}
+READS = {"hook": {"stability": 0.42, "similarity_boost": 0.85, "style": 0.3, "use_speaker_boost": True},
+         "anchor": {"stability": 0.5, "similarity_boost": 0.85, "style": 0.25, "use_speaker_boost": True}}
 
 
 def speak(text: str, voice: str = "eleven", read: str = "anchor") -> Path:
