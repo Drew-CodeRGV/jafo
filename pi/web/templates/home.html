@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JAFO Live · Local police, fire and EMS radio, in plain English</title>
+<meta name="description" content="JAFO listens to public-safety radio and turns every call into a short, mapped story within about a minute. Pick your area and see what's happening right now.">
+<link rel="canonical" href="https://jafo.live/">
+<meta property="og:title" content="JAFO Live">
+<meta property="og:description" content="Local police, fire and EMS radio, turned into plain-English stories on a live map.">
+<meta property="og:image" content="https://jafo.live/static/landing/wall.webp">
+<meta property="og:url" content="https://jafo.live/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<style>
+:root {
+  --bg: #f4f6fa; --card: #ffffff; --ink: #121821; --ink-2: #3b4555; --ink-3: #687284; --rule: #e1e5ed;
+  --accent: #1d4fd8; --accent-ink: #fff; --soft: #eaf0fc; --live: #d92d20; --ok: #11795a;
+  --hero: #0c1424; --hero-ink: #eef2f9; --hero-2: #b7c2d6;
+  --map-filter: none;
+  --f-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0d1117; --card: #151c26; --ink: #eef2f8; --ink-2: #c3cad6; --ink-3: #8c95a4; --rule: #253041;
+    --accent: #7ea2ff; --accent-ink: #0b1020; --soft: #1a2333; --ok: #4cc49a; --hero: #070b13;
+    --map-filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0d1117; --card: #151c26; --ink: #eef2f8; --ink-2: #c3cad6; --ink-3: #8c95a4; --rule: #253041;
+  --accent: #7ea2ff; --accent-ink: #0b1020; --soft: #1a2333; --ok: #4cc49a; --hero: #070b13;
+  --map-filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); color-scheme: dark; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--f-body); }
+a { color: var(--accent); }
+img { max-width: 100%; display: block; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: 20px; }
+
+/* header */
+header.bar { background: var(--hero); color: var(--hero-ink); }
+header.bar .wrap { display: flex; align-items: center; gap: 18px; justify-content: space-between; padding-block: 14px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 800 23px var(--f-display); letter-spacing: -.01em; }
+.brand img { width: 40px; height: 40px; border-radius: 10px; }
+.brand span { font: 700 12px var(--f-body); letter-spacing: .14em; color: #ff6b5e; margin-left: 2px; }
+nav.top { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+nav.top a { color: var(--hero-2); text-decoration: none; font-weight: 600; font-size: 15px; padding: 7px 11px; border-radius: 9px; }
+nav.top a:hover { color: #fff; background: rgba(255,255,255,.08); }
+@media (max-width: 760px) { nav.top a:not(.pill):not(.keep) { display: none; } }
+nav.top a.pill { color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 15px; }
+
+/* hero */
+.hero { background: var(--hero); color: var(--hero-ink); padding-bottom: 36px; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-areas: "intro map" "pick map";
+  grid-template-rows: auto 1fr; column-gap: 32px; align-items: start; padding-top: 18px; }
+.hero .intro-t { grid-area: intro; } .hero .pickbox { grid-area: pick; } .hero .mapbox { grid-area: map; }
+@media (max-width: 900px) { .hero .wrap { grid-template-columns: 1fr; grid-template-areas: "intro" "map" "pick"; row-gap: 4px; }
+  .hero .mapbox { height: 320px; min-height: 0; margin-bottom: 18px; } .lede { margin-bottom: 18px; } }
+h1 { font: 800 clamp(34px, 5.4vw, 60px)/1.02 var(--f-display); letter-spacing: -.025em; margin: 12px 0 14px; color: #fff; }
+.lede { font-size: 19px; color: var(--hero-2); margin: 0 0 22px; max-width: 34em; }
+.pick { font: 700 13px var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hero-2); margin: 0 0 10px; }
+.regions { display: grid; gap: 10px; }
+.rc { display: block; text-decoration: none; color: inherit; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 14px 16px; transition: background .15s, border-color .15s; }
+.rc:hover, .rc:focus-visible, .rc.hl { background: rgba(255,255,255,.11); border-color: rgba(126,162,255,.7); }
+.rc:focus-visible { outline: 3px solid #7ea2ff; outline-offset: 2px; }
+.rc .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rc h3 { margin: 0; font: 750 21px/1.2 var(--f-display); color: #fff; }
+.st { display: inline-flex; align-items: center; gap: 7px; font: 700 12.5px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: #ff8a80; }
+.st i { width: 9px; height: 9px; border-radius: 50%; background: #ff4d40; box-shadow: 0 0 0 0 rgba(255,77,64,.6); animation: pulse 2s infinite; }
+.st.off { color: var(--hero-2); } .st.off i { background: #6b7585; animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,77,64,.55); } 70% { box-shadow: 0 0 0 10px rgba(255,77,64,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,64,0); } }
+@media (prefers-reduced-motion: reduce) { .st i { animation: none; } }
+.rc .now { margin: 8px 0 4px; color: #fff; font-weight: 600; }
+.rc .now small { display: block; font: 700 11.5px var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hero-2); margin-bottom: 2px; }
+.rc .nums { color: var(--hero-2); font-size: 14.5px; }
+.rc .go { margin-top: 8px; font-weight: 700; color: #9db8ff; font-size: 15px; }
+.near-tag { font: 700 11.5px var(--f-body); letter-spacing: .08em; text-transform: uppercase; background: #7ea2ff; color: #0b1020; padding: 2px 8px; border-radius: 999px; }
+.elsewhere { color: var(--hero-2); font-size: 15px; margin: 14px 2px 0; }
+.elsewhere a { color: #9db8ff; font-weight: 600; }
+.mapbox { position: relative; border-radius: 22px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: #1a2130; height: min(560px, 62vh); min-height: 320px; }
+#map { position: absolute; inset: 0; }
+.leaflet-container { font: inherit; background: #1a2130; }
+.basemap { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }
+.rpin { display: grid; place-items: center; }
+.rpin b { width: 22px; height: 22px; border-radius: 50%; background: #ff4d40; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(255,77,64,.25), 0 2px 10px rgba(0,0,0,.5); }
+.rpin.off b { background: #6b7585; box-shadow: 0 0 0 6px rgba(107,117,133,.25); }
+.rlabel { background: #fff; color: #121821; border: 0; border-radius: 12px; padding: 8px 12px; font: 700 14px var(--f-body); box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer; }
+.rlabel small { display: block; font: 600 12.5px var(--f-body); color: #5b6576; }
+.leaflet-tooltip.rlabel::before { display: none; }
+.maphint { position: absolute; left: 14px; bottom: 12px; z-index: 500; background: rgba(12,20,36,.82); color: #dfe6f3; font-size: 13.5px; padding: 6px 11px; border-radius: 999px; pointer-events: none; }
+
+/* sections */
+section.s { padding-block: 64px 8px; }
+.eyebrow { font: 700 13px var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+h2 { font: 800 clamp(28px, 4vw, 42px)/1.08 var(--f-display); letter-spacing: -.02em; margin: 0 0 14px; }
+.intro { font-size: 19px; color: var(--ink-2); max-width: 44em; margin: 0 0 26px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 820px) { .three { grid-template-columns: 1fr; } }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 20px; padding: 22px; }
+.card h3 { font: 750 21px/1.25 var(--f-display); margin: 10px 0 6px; }
+.card p { margin: 0; color: var(--ink-2); }
+.ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--accent); }
+.ic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.example { margin-top: 18px; background: var(--card); border: 1px solid var(--rule); border-radius: 20px; padding: 20px 22px; display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center; }
+@media (max-width: 820px) { .example { grid-template-columns: 1fr; } .example .arrow { transform: rotate(90deg); justify-self: center; } }
+.example .raw { font: 500 15px/1.55 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-2); background: var(--soft); border-radius: 12px; padding: 12px 14px; }
+.example .story b { display: block; font: 750 19px/1.25 var(--f-display); margin-bottom: 4px; }
+.example .story { color: var(--ink-2); }
+.example .lab { font: 700 11.5px var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px; }
+.arrow { color: var(--accent); font-size: 28px; font-weight: 800; }
+
+.shot { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 36px; align-items: center; margin: 0 0 56px; }
+.shot.flip { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.shot.flip figure { order: 2; }
+@media (max-width: 900px) { .shot, .shot.flip { grid-template-columns: 1fr; gap: 16px; } .shot.flip figure { order: 0; } }
+.shot figure { margin: 0; }
+.frame { border-radius: 16px; overflow: hidden; border: 1px solid var(--rule); box-shadow: 0 24px 60px rgba(13, 25, 48, .18); background: var(--card); }
+.frame.browser::before { content: ""; display: block; height: 26px; background: var(--soft) radial-gradient(circle at 16px 13px, #ff5f57 5px, transparent 5.5px), var(--soft); border-bottom: 1px solid var(--rule);
+  background-image: radial-gradient(circle at 16px 13px, #ff5f57 4.5px, transparent 5px), radial-gradient(circle at 32px 13px, #febc2e 4.5px, transparent 5px), radial-gradient(circle at 48px 13px, #28c840 4.5px, transparent 5px); }
+.phones { display: flex; gap: 22px; justify-content: center; align-items: flex-start; }
+.phone { width: min(300px, 46%); border-radius: 34px; padding: 10px; background: #0c1018; box-shadow: 0 24px 60px rgba(13, 25, 48, .25); }
+.phone img { border-radius: 25px; }
+.shot h3 { font: 800 clamp(24px, 3vw, 32px)/1.12 var(--f-display); letter-spacing: -.015em; margin: 0 0 10px; }
+.shot p { color: var(--ink-2); margin: 0 0 12px; }
+.shot ul { margin: 0; padding-left: 20px; color: var(--ink-2); }
+.shot li { margin: 4px 0; }
+.tag { display: inline-block; font: 700 12px var(--f-body); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
+
+.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; counter-reset: s; }
+@media (max-width: 980px) { .steps { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+.steps li { counter-increment: s; background: var(--card); border: 1px solid var(--rule); border-radius: 18px; padding: 18px; }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 800 14px var(--f-body); margin-bottom: 10px; }
+.steps b { display: block; font: 750 18px var(--f-display); margin-bottom: 4px; }
+.steps span { color: var(--ink-2); font-size: 15.5px; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
+.two ul { margin: 8px 0 0; padding-left: 20px; color: var(--ink-2); }
+.two li { margin: 5px 0; }
+
+.cta { margin: 64px 0 0; background: var(--hero); color: var(--hero-ink); border-radius: 26px; padding: 34px; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
+@media (max-width: 760px) { .cta { grid-template-columns: 1fr; padding: 26px 22px; } }
+.cta h2 { color: #fff; margin-bottom: 6px; }
+.cta p { color: var(--hero-2); margin: 0; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border-radius: 14px; font: 700 16px var(--f-body); text-decoration: none; }
+.btn.primary { background: #7ea2ff; color: #0b1020; }
+.btn.ghost { color: #fff; border: 1px solid rgba(255,255,255,.3); }
+.btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+footer { padding-block: 40px 56px; color: var(--ink-3); font-size: 14.5px; }
+footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--rule); padding-top: 22px; }
+footer a { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/static/jafo-icon-512.png" alt="">JAFO<span>LIVE</span></a>
+    <nav class="top" aria-label="Site">
+      <a href="#what">What it is</a>
+      <a href="#screens">Screens</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+      <a href="/join">Get JAFO in your town</a>
+      {% if me.role %}<a href="/admin#users">Admin</a>{% endif %}
+      {% if me.signed_in %}<a class="pill" href="/account">Account</a>{% else %}<a class="pill" href="/account/login?next=/">Sign in</a>{% endif %}
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <div class="intro-t">
+      <h1>Your local police, fire and EMS radio, in plain English.</h1>
+      <p class="lede">JAFO listens to public-safety radio and turns every call into a short story on a live map, usually within a minute. No scanner, no codes, no static.</p>
+    </div>
+    <div class="pickbox">
+      <p class="pick" id="pick">{{ "Pick your area" if regions|length > 1 else "Live now" }}</p>
+      <div class="regions">
+        {% for r in regions %}
+        <a class="rc{% if r.slug == near %} hl{% endif %}" href="{{ r.url }}" data-slug="{{ r.slug }}">
+          <div class="row1">
+            <h3>{{ r.name }}</h3>
+            {% if r.slug == near %}<span class="near-tag">Near you</span>{% endif %}
+            {% if r.live %}<span class="st"><i></i>Live{% if r.active %} · {{ r.active }} happening now{% endif %}</span>
+            {% else %}<span class="st off"><i></i>Station off the air</span>{% endif %}
+          </div>
+          {% if r.top %}<p class="now"><small>Top story right now</small>{{ r.top.title }}{% if r.top.city %}, {{ r.top.city }}{% endif %}</p>{% endif %}
+          <div class="nums">{% if r.live %}{{ "{:,}".format(r.calls_hour) }} radio calls in the last hour · {{ r.incidents_day }} incidents today{% elif r.last_seen %}Last heard <span data-ts="{{ r.last_seen }}"></span>. Older stories are still there.{% else %}Coming soon.{% endif %}</div>
+          <div class="go">Open {{ r.host }} →</div>
+        </a>
+        {% endfor %}
+      </div>
+      <p class="elsewhere">{% if city and not near %}Not near {{ city }} yet. {% endif %}Want JAFO where you live? <a href="/join">Ask for a station</a> or <a href="{{ build_url }}">build one</a>.</p>
+    </div>
+    <div class="mapbox" aria-label="Map of the areas JAFO covers">
+      <div id="map"></div>
+      <div class="maphint">Tap an area to open it</div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section class="s" id="what">
+    <div class="wrap">
+      <p class="eyebrow">What JAFO is</p>
+      <h2>A newsroom that listens to the radio all day, so you don't have to.</h2>
+      <p class="intro">Police, fire, EMS and public works talk on radio channels anyone with a scanner can hear. It's fast and local, but it's also hours of static, codes and half-sentences. JAFO is an independent listening station that hears it all and writes down what matters.</p>
+      <div class="three">
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+          <h3>It listens</h3><p>Small radio receivers follow the area's public-safety radio system around the clock and record every transmission.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg></div>
+          <h3>It writes it up</h3><p>Speech recognition and AI turn each call into a plain-English line, explain the codes and group the calls about the same event into one story.</p></div>
+        <div class="card"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
+          <h3>It shows you</h3><p>Every story is pinned to the block, with the units working it, how it's going and the actual radio audio behind it.</p></div>
+      </div>
+      <div class="example" aria-label="Example">
+        <div><div class="lab">What the radio sounds like (example)</div><div class="raw">"Engine 4, Truck 6, respond 2nd and Savannah, 10-50 major, two vehicles, airbags deployed, one patient on a board…"</div></div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="story"><div class="lab">What you see on JAFO</div><b>Two-vehicle crash with airbags deployed</b>2nd Street &amp; Savannah, McAllen. Truck 6 on the way, one patient taken to the hospital.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s" id="screens">
+    <div class="wrap">
+      <p class="eyebrow">See it</p>
+      <h2>One feed, four ways to watch it.</h2>
+      <p class="intro">These are real screens from JAFO in the Rio Grande Valley.</p>
+
+      <div class="shot flip">
+        <figure><div class="phones"><div class="phone"><img src="/static/landing/brief.webp" alt="The JAFO Briefing on a phone: a summary of what's happening across the Valley right now, with the biggest stories highlighted" width="640" height="1247" loading="lazy"></div></div></figure>
+        <div><span class="tag">On your phone</span><h3>The Briefing</h3>
+          <p>Open it and you know what's going on in ten seconds: how many things are happening, the biggest ones, and what's developing.</p>
+          <ul><li>Stories update as the radio does, then wrap up when crews clear</li><li>Near me shows what's around a place you care about</li><li>Breaking-news alerts on your phone, and it installs like an app</li></ul></div>
+      </div>
+
+      <div class="shot">
+        <figure><div class="frame browser"><img src="/static/landing/map.webp" alt="The JAFO live map: a list of incidents beside a map of the Valley with pins for each call and labels for responding units" width="1600" height="1000" loading="lazy"></div></figure>
+        <div><span class="tag">Live map</span><h3>Everything, where it's happening</h3>
+          <p>Every incident on the map, colour-coded by type, with the units heading there. Tap a pin for its timeline and the radio calls behind it.</p>
+          <ul><li>Fire, EMS and police units and their status</li><li>Aircraft overhead, weather radar and TxDOT traffic cameras</li><li>Search any street, unit or call</li></ul></div>
+      </div>
+
+      <div class="shot flip">
+        <figure><div class="frame browser"><img src="/static/landing/console.webp" alt="The JAFO Pro Console: panes for incidents, a map, live radio transcripts, units, aircraft and a timeline" width="1600" height="960" loading="lazy"></div></figure>
+        <div><span class="tag">For newsrooms and scanner fans</span><h3>The Console</h3>
+          <p>Every pane at once: incidents, map, the radio as it's transcribed, units by status, aircraft and a six-hour timeline. Built for keyboards and big screens.</p></div>
+      </div>
+
+      <div class="shot">
+        <figure><div class="frame"><img src="/static/landing/wall.webp" alt="The JAFO Newsroom wall display: the top story as a newspaper-style headline with a map, earlier stories and the latest radio calls" width="1600" height="900" loading="lazy"></div></figure>
+        <div><span class="tag">On the wall</span><h3>Wall displays</h3>
+          <p>Always-on screens for an office or newsroom TV. The Newsroom wall shows only the stories a reporter would chase, and sensitive calls are softened automatically.</p></div>
+      </div>
+
+      <div class="shot flip">
+        <figure><div class="phones"><div class="phone"><img src="/static/landing/card.webp" alt="A JAFO story card made for Instagram: the headline, location and the radio calls captioned" width="540" height="960" loading="lazy"></div></div></figure>
+        <div><span class="tag">Share it</span><h3>Every story, ready to post</h3>
+          <p>Any story turns into a vertical video with its radio traffic, captioned, ready for Instagram Stories and Reels. Follow <a href="https://instagram.com/jafo.live" rel="noopener">@jafo.live</a> for the top story every few hours.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s" id="how">
+    <div class="wrap">
+      <p class="eyebrow">How it works</p>
+      <h2>From a radio call to a story in about a minute.</h2>
+      <ol class="steps">
+        <li><b>Listen</b><span>Receivers follow the digital (P25) radio system and record each transmission. Encrypted channels can't be heard and are skipped.</span></li>
+        <li><b>Clean up</b><span>Silence and static are trimmed; calls with no speech are dropped.</span></li>
+        <li><b>Write it down</b><span>Speech recognition (Whisper) turns the audio into text.</span></li>
+        <li><b>Make sense of it</b><span>AI (Anthropic's Claude) explains the codes, finds the units and the block, and links each call to its incident.</span></li>
+        <li><b>Publish</b><span>The story lands on the Briefing, map, Console and walls, and goes quiet when the radio does.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="s" id="privacy">
+    <div class="wrap">
+      <p class="eyebrow">Privacy and the law</p>
+      <h2>Public radio, private details left out.</h2>
+      <div class="two">
+        <div class="card"><h3>What JAFO hides</h3>
+          <p>Dispatchers read out names, addresses and plates. JAFO strips them from everything it writes.</p>
+          <ul><li>House numbers become the block ("the 1200 block of Main")</li><li>No names of callers, victims, suspects or patients</li><li>No phone numbers, birth dates or licence plates</li><li>Sensitive calls are softened on public screens</li></ul></div>
+        <div class="card"><h3>Why it's legal</h3>
+          <p>Listening to unencrypted public-safety radio is lawful in the US. It's what scanner owners and newsrooms have done for decades (18 U.S.C. § 2511(2)(g); Texas Penal Code § 16.02(c)).</p>
+          <ul><li>JAFO never decrypts anything and never transmits</li><li>It's independent: not affiliated with any agency</li><li>It's automated and can be wrong. A call is not a finding.</li></ul></div>
+      </div>
+      <p style="margin:16px 2px 0"><a href="{{ about_url }}">Read the full details: sources, accuracy, what we keep and corrections →</a></p>
+
+      <div class="cta">
+        <div><h2>Want JAFO in your town?</h2><p>A station is a Raspberry Pi and a radio receiver, about the price of a good scanner. Ask us to add your area, or build one yourself with our step-by-step guide.</p></div>
+        <div class="btns"><a class="btn primary" href="/join">Ask for a station</a><a class="btn ghost" href="{{ build_url }}">Build your own</a></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>JAFO Live is independent and not affiliated with any police, fire, EMS or government agency. Nothing here is an official record.</span>
+    <span>{% for r in regions %}<a href="{{ r.url }}">{{ r.name }}</a> · {% endfor %}<a href="{{ about_url }}">About</a> · <a href="/join">Join</a></span>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(() => {
+  const R = {{ regions | tojson }}, NEAR = {{ near | tojson }};
+  document.querySelectorAll("[data-ts]").forEach((el) => { el.textContent = new Date(+el.dataset.ts * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" }); });
+  if (!window.L) return;
+  const narrow = matchMedia("(max-width: 640px)").matches;
+  const map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { subdomains: "abc", maxZoom: 12, className: "basemap",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  const pts = [];
+  const cards = {}; document.querySelectorAll(".rc").forEach((c) => (cards[c.dataset.slug] = c));
+  R.forEach((r) => {
+    if (r.lat == null) return;
+    pts.push([r.lat, r.lng]);
+    if (r.bbox) L.rectangle([[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]], { color: r.live ? "#ff6b5e" : "#8c95a4", weight: 1.5, fillOpacity: .08, dashArray: "4 4", interactive: false }).addTo(map);
+    else L.circle([r.lat, r.lng], { radius: 45000, color: r.live ? "#ff6b5e" : "#8c95a4", weight: 1.5, fillOpacity: .08, dashArray: "4 4", interactive: false }).addTo(map);
+    const m = L.marker([r.lat, r.lng], { icon: L.divIcon({ className: "rpin" + (r.live ? "" : " off"), html: "<b></b>", iconSize: [28, 28] }), title: r.name, keyboard: false }).addTo(map);
+    m.bindTooltip(`${r.name}<small>${r.live ? (r.active ? r.active + " happening now" : "Live") : "Station off the air"}</small>`,
+      { permanent: true, direction: narrow ? "top" : "right", offset: narrow ? [0, -14] : [14, 0], className: "rlabel", interactive: true });
+    const go = () => (location.href = r.url);
+    m.on("click", go); m.getTooltip().on("click", go);
+    m.on("mouseover", () => cards[r.slug]?.classList.add("hl")); m.on("mouseout", () => r.slug !== NEAR && cards[r.slug]?.classList.remove("hl"));
+  });
+  if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(narrow ? 0.35 : 0.6), { maxZoom: 7 });
+  else if (pts.length) map.setView(pts[0], 7);
+  else map.setView([31, -99], 5);
+})();
+</script>
+</body>
+</html>

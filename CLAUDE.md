@@ -439,3 +439,9 @@ Gotchas:
   `/live/<slug>/...` pages (not `?source=pwa`) and `/i/<id>` to the subdomain (302). DNS is GoDaddy: wildcard
   `*` A -> 52.206.80.232; certs via `sudo bash scripts/region-domains.sh` (adds names to nginx + `certbot --expand`,
   HTTP-01; re-run per new region). Edges (jafo.local) never set it.
+- **jafo.live front page (hub):** `pi/web/home.py` + `templates/home.html`, served by `app.index()` on the hub
+  (`JAFO_LANDING=live` restores the old redirect). Hero = Leaflet map of the regions + one card per region (live /
+  station off the air from `nodes.last_seen_at`, calls last hour, incidents today, top story via `newsworthy.py`,
+  GeoIP "Near you"), links to `<slug>.jafo.live`. Below: what it is, screenshots (`static/landing/*.webp`, captured
+  from the live site with a `/wall/` Referer so sensitive calls are softened; re-shoot when the UI changes), how it
+  works, privacy/legal, join/build CTA. JSON: `/api/live/regions` (`/api/regions` is the older fleet API).

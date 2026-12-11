@@ -437,7 +437,11 @@ def _hub_link_for_this_node() -> dict | None:
 
 @app.route("/")
 def index():
-    """Root: fleet view if multiple regions exist, else just the regional dash."""
+    """Root: fleet view if multiple regions exist, else just the regional dash.
+    Hub: the jafo.live front page (home.py) unless JAFO_LANDING=live."""
+    if not _is_edge_node() and os.environ.get("JAFO_LANDING", "home").strip().lower() == "home" \
+            and "home" in sys.modules:
+        return sys.modules["home"].page()
     conn = get_db()
     n_regions = conn.execute("SELECT COUNT(*) FROM regions").fetchone()[0]
     conn.close()
@@ -7303,6 +7307,7 @@ else:
     app.register_blueprint(_sharecard.bp)
     import billing as _billing  # noqa: E402  accounts, plans, Stripe, paywall (JAFO_PAYWALL)
     app.register_blueprint(_billing.bp)
+    import home as _home  # noqa: E402,F401  jafo.live front page (map of regions + explainer), /api/regions
     import regionhost as _regionhost  # noqa: E402  <slug>.jafo.live region subdomains (JAFO_REGION_DOMAIN)
     app.wsgi_app = _regionhost.Middleware(app.wsgi_app)
     try:  # web push alerts (needs pywebpush in the web venv)
