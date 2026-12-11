@@ -8,6 +8,9 @@ const CAN_PLAY = !!CFG.audio;
 // Paywall (billing.py): level 0 free (big stories, no audio/map), 1 Plus, 2 Pro.
 const PLAN = CFG.plan || { level: 2, paywall: false };
 const LOCKED = (n) => !!PLAN.paywall && PLAN.level < n;
+const SIGNIN = PLAN.gate === "signin";      // JAFO_ACCESS=login: a free account unlocks it
+const UNLOCK = SIGNIN ? "a free JAFO account" : "JAFO Plus";
+const SEE = SIGNIN ? "Sign in free" : "See Plus";
 const upsell = (need, what) => (window.jafoUpsell ? window.jafoUpsell(need, what) : (location.href = `/pricing?need=${need}`));
 const LOCK_SVG = '<svg viewBox="0 0 24 24" class="ico sm" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const QS = new URLSearchParams(location.search);
@@ -326,8 +329,8 @@ async function loadIncidents(force) {
 function renderLocked() {
   const el = $("#locked-note"); if (!el) return;
   el.hidden = !(LOCKED(1) && S.locked > 0 && !S.f.q);
-  if (!el.hidden) el.innerHTML = `${LOCK_SVG}<span><b>${S.locked} more incident${S.locked === 1 ? "" : "s"}</b> ${S.f.win === "active" ? "happening now" : "in this window"}. Free shows the big stories; Plus shows everything, with the radio audio and the map.</span>
-    <button type="button" class="btn-up" data-upsell="plus" data-what="more">See Plus</button>`;
+  if (!el.hidden) el.innerHTML = `${LOCK_SVG}<span><b>${S.locked} more incident${S.locked === 1 ? "" : "s"}</b> ${S.f.win === "active" ? "happening now" : "in this window"}. ${SIGNIN ? "Sign in free to see everything, with the radio audio and the map." : "Free shows the big stories; Plus shows everything, with the radio audio and the map."}</span>
+    <button type="button" class="btn-up" data-upsell="plus" data-what="more">${SEE}</button>`;
 }
 async function refreshOpenDetails() {
   for (const id of S.open) {
@@ -342,7 +345,7 @@ async function getDetail(id) {
 }
 async function loadPulse() { try { S.pulse = await api("/api/live/pulse"); renderBrief(); renderSpark(); } catch (e) {} }
 async function loadRadio() {
-  if (LOCKED(1)) { const el = $("#ticker"); if (el && !el.dataset.locked) { el.dataset.locked = "1"; el.innerHTML = `<li><p class="dim">${LOCK_SVG} The live radio wire comes with JAFO Plus. <button type="button" class="link" data-upsell="plus" data-what="radio">See Plus</button></p></li>`; } return; }
+  if (LOCKED(1)) { const el = $("#ticker"); if (el && !el.dataset.locked) { el.dataset.locked = "1"; el.innerHTML = `<li><p class="dim">${LOCK_SVG} The live radio wire comes with ${UNLOCK}. <button type="button" class="link" data-upsell="plus" data-what="radio">${SEE}</button></p></li>`; } return; }
   try { const d = await api("/api/live/radio", { limit: 30, hide_chatter: 1 }); S.radio = d.items || []; renderTicker(); } catch (e) {}
 }
 async function loadAir() {
@@ -557,7 +560,7 @@ function storyHtml(i, d) {
   h += `<h4>What was said</h4><ol class="tl">${tl.map((c) => {
     const w = S.words.has(c.id);
     return `<li class="${isChatter(c) ? "chat" : ""}">
-      <div class="tl-t"><time>${fmtTime(c.at)}</time>${c.audio && CAN_PLAY ? `<button type="button" class="play" data-play="${c.id}" aria-label="Play this call">${S.playing === c.id && !S.audio.paused ? I.pause : I.play}</button>` : LOCKED(1) ? `<button type="button" class="play lock" data-upsell="plus" data-what="audio" aria-label="Listen to this call with JAFO Plus">${LOCK_SVG}</button>` : ""}</div>
+      <div class="tl-t"><time>${fmtTime(c.at)}</time>${c.audio && CAN_PLAY ? `<button type="button" class="play" data-play="${c.id}" aria-label="Play this call">${S.playing === c.id && !S.audio.paused ? I.pause : I.play}</button>` : LOCKED(1) ? `<button type="button" class="play lock" data-upsell="plus" data-what="audio" aria-label="Listen to this call with ${UNLOCK}">${LOCK_SVG}</button>` : ""}</div>
       <div class="tl-b"><p>${rich(callText(c), c.codes)}</p>
         <div class="tl-m">${esc(c.channel || "")}${c.dur ? ` · ${Math.round(c.dur)} sec` : ""}
           ${(c.speakers || []).length ? `<button type="button" class="link sm" data-words="${c.id}">${w ? "Hide the words" : "Show the words"}</button>` : ""}</div>
@@ -666,7 +669,7 @@ async function toggleStory(id) {
   try { await getDetail(id); render(true); }
   catch (e) {
     const b = $(`#story-body-${id}`);
-    if (String(e.message).startsWith("402")) { if (b) b.innerHTML = `<div class="loading">${LOCK_SVG} The full story comes with JAFO Plus. <button type="button" class="link" data-upsell="plus" data-what="story">See Plus</button></div>`; return; }
+    if (String(e.message).startsWith("402")) { if (b) b.innerHTML = `<div class="loading">${LOCK_SVG} The full story comes with ${UNLOCK}. <button type="button" class="link" data-upsell="plus" data-what="story">${SEE}</button></div>`; return; }
     if (b) b.innerHTML = '<div class="loading">Couldn\'t load this story. Try again in a moment.</div>';
   }
 }
@@ -837,7 +840,7 @@ function initMini() {
     const box = $("#minibox");
     if (box && !box.dataset.locked) {
       box.dataset.locked = "1";
-      box.innerHTML = `<div class="mini-lock">${LOCK_SVG}<p><b>The live map</b> shows every call as it happens, plus aircraft, radar and traffic cameras.</p><button type="button" class="btn-up" data-upsell="plus" data-what="map">Get JAFO Plus</button></div>`;
+      box.innerHTML = `<div class="mini-lock">${LOCK_SVG}<p><b>The live map</b> shows every call as it happens, plus aircraft, radar and traffic cameras.</p><button type="button" class="btn-up" data-upsell="plus" data-what="map">${SIGNIN ? "Sign in free" : "Get JAFO Plus"}</button></div>`;
     }
     return;
   }

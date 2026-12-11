@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stations · JAFO admin</title>
+<title>JAFO admin</title>
 <meta name="description" content="JAFO station requests and fleet.">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
@@ -97,6 +97,21 @@ input, select { font: 400 15px var(--f-body); color: var(--ink); background: var
 .modal { background: var(--card); border-radius: 18px; padding: 20px 22px; width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
 .modal h2 { margin-top: 0; }
 .tok { font: 600 14px ui-monospace, Menlo, Consolas, monospace; background: var(--soft); border-radius: 10px; padding: 10px 12px; word-break: break-all; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
+.chips button { font: 600 13.5px var(--f-body); border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--accent); }
+.chips b { font-weight: 800; margin-left: 4px; }
+.ufind { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ufind input { max-width: 360px; flex: 1 1 220px; }
+tr.off td { opacity: .55; }
+.pill.plus { color: var(--accent); } .pill.pro { background: var(--accent); color: #fff; }
+.mode { background: var(--soft); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 14.5px; color: var(--ink-2); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.grid2 .box { padding: 10px 14px 12px; }
+.grid2 h3 { margin: 4px 0 8px; font-size: 15px; }
+.log { font-size: 13.5px; color: var(--ink-2); list-style: none; padding: 0; margin: 6px 0; max-height: 180px; overflow: auto; }
+.log li { padding: 3px 0; border-bottom: 1px solid var(--rule); margin: 0; }
+textarea.note { width: 100%; min-height: 64px; font: 400 14px/1.45 var(--f-body); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 9px; padding: 8px 10px; }
 textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; padding: 10px; }
 </style>
 </head>
@@ -109,10 +124,12 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
   <div class="tabs" role="tablist">
     <button role="tab" data-t="requests" aria-selected="true">Requests <span class="badge" id="nPending" hidden></span></button>
     <button role="tab" data-t="stations" aria-selected="false">Stations</button>
+    <button role="tab" data-t="users" aria-selected="false">Users <span class="pill" id="nUsers" hidden></span></button>
     <button role="tab" data-t="admins" aria-selected="false">Admins</button>
   </div>
   <div id="p-requests"></div>
   <div id="p-stations" hidden></div>
+  <div id="p-users" hidden></div>
   <div id="p-admins" hidden></div>
 </div>
 <script>
@@ -226,6 +243,121 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     });
   }
 
+  // ------------------------------------------------------------------ users
+  const U = { q: "", filter: "all", offset: 0, data: null };
+  const MODE = { open: "<b>Open</b>: accounts are optional and nothing is blocked. Set <code>JAFO_ACCESS=login</code> to put audio, the map and every incident behind a free sign-in.",
+    login: "<b>Login</b>: anonymous visitors get the big stories only; any signed-in account gets everything. Payments aren't on yet.",
+    paid: "<b>Paid</b>: Free = big stories; Plus ($5) and Pro ($11) need a subscription or a plan you grant here." };
+  const planPill = (u) => `<span class="pill ${u.plan.toLowerCase()}">${esc(u.plan)}</span>`;
+  async function renderUsers() {
+    const el = $("#p-users");
+    const qs = new URLSearchParams({ q: U.q, filter: U.filter, offset: U.offset, limit: 100 });
+    const d = U.data = await api(`/api/admin/users?${qs}`);
+    $("#nUsers").textContent = d.stats.all; $("#nUsers").hidden = false;
+    const chip = (k, label) => `<button type="button" data-f="${k}" aria-pressed="${U.filter === k}">${label}<b>${d.stats[k]}</b></button>`;
+    const focused = document.activeElement?.id === "uq";
+    el.innerHTML = `<p class="mode">Access mode: ${MODE[d.mode] || esc(d.mode)}</p>
+      <div class="ufind"><input id="uq" type="search" placeholder="Search email, name or note" value="${esc(U.q)}" aria-label="Search users">
+        <a class="btn" href="/api/admin/users.csv">Export CSV</a></div>
+      <div class="chips">${chip("all", "Everyone")}${chip("active", "Seen this week")}${chip("new", "New this week")}${chip("paying", "Paying")}${chip("trial", "On trial")}${chip("granted", "Granted")}${chip("disabled", "Turned off")}</div>
+      <div class="tbl-wrap"><table><tr><th>Account</th><th>Plan</th><th>Sign-in</th><th>Joined</th><th>Last seen</th><th></th></tr>
+      ${d.users.map((u) => `<tr data-id="${u.id}" class="${u.disabled ? "off" : ""}">
+        <td><b>${esc(u.email)}</b>${u.name ? `<div class="meta">${esc(u.name)}</div>` : ""}${u.note ? `<div class="meta">📝 ${esc(u.note)}</div>` : ""}</td>
+        <td>${planPill(u)}${u.disabled ? ' <span class="pill no">off</span>' : ""}${u.sources.length ? `<div class="meta">${esc(u.sources.join(" · "))}</div>` : ""}</td>
+        <td>${u.method === "google" ? "Google" : "Password"}${u.verified ? "" : ' <span class="meta">(email unverified)</span>'}</td>
+        <td title="${esc(when(u.created_at))}">${ago(u.created_at)}</td>
+        <td>${ago(u.last_seen_at || u.last_login_at)}</td>
+        <td><button class="btn" data-manage="${u.id}">Manage</button></td></tr>`).join("")
+        || `<tr><td colspan="6" class="empty">${U.q || U.filter !== "all" ? "Nobody matches." : "No accounts yet. They show up here as people sign up."}</td></tr>`}</table></div>
+      <div class="actions" style="justify-content:space-between"><span class="meta">${d.total} account${d.total === 1 ? "" : "s"}${d.total > 100 ? `, showing ${U.offset + 1}–${Math.min(U.offset + 100, d.total)}` : ""}</span>
+        <span class="actions">${U.offset > 0 ? '<button class="btn" data-page="-1">Newer</button>' : ""}${U.offset + 100 < d.total ? '<button class="btn" data-page="1">Older</button>' : ""}</span></div>`;
+    if (focused) { const i = $("#uq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  let uqT = 0;
+  $("#p-users").addEventListener("input", (e) => {
+    if (e.target.id !== "uq") return;
+    clearTimeout(uqT); uqT = setTimeout(() => { U.q = e.target.value.trim(); U.offset = 0; renderUsers(); }, 250);
+  });
+  $("#p-users").addEventListener("click", (e) => {
+    const f = e.target.closest("[data-f]"); if (f) { U.filter = f.dataset.f; U.offset = 0; return renderUsers(); }
+    const pg = e.target.closest("[data-page]"); if (pg) { U.offset = Math.max(0, U.offset + 100 * +pg.dataset.page); return renderUsers(); }
+    const m = e.target.closest("[data-manage]"); if (m) userModal(+m.dataset.manage);
+  });
+
+  async function userModal(id) {
+    const d = await api(`/api/admin/users/${id}`), u = d.user, meta = U.data || {};
+    const stripeUrl = u.stripe_customer_id ? `https://dashboard.stripe.com/${meta.stripe_test ? "test/" : ""}customers/${encodeURIComponent(u.stripe_customer_id)}` : "";
+    const back = document.createElement("div"); back.className = "modal-back";
+    back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="um-h">
+      <h2 id="um-h">${esc(u.email)}</h2>
+      <p class="meta">${planPill(u)} ${u.disabled ? '<span class="pill no">turned off</span>' : ""} ${esc(u.sources.join(" · ") || (meta.mode === "login" ? "free account (sign-in unlocks everything)" : "no plan"))}</p>
+      <dl class="kv">
+        ${u.name ? `<dt>Name</dt><dd>${esc(u.name)}</dd>` : ""}
+        <dt>Joined</dt><dd>${when(u.created_at)}</dd>
+        <dt>Last sign-in</dt><dd>${when(u.last_login_at)}</dd>
+        <dt>Last seen</dt><dd>${when(u.last_seen_at)}</dd>
+        <dt>Sign-in</dt><dd>${u.method === "google" ? "Google" : "Email + password"}${u.has_password ? " · has a password" : ""}${u.verified ? " · email verified" : " · email not verified"}</dd>
+        ${u.stripe_status ? `<dt>Stripe</dt><dd>${esc(u.stripe_plan)} · ${esc(u.stripe_status)}${u.period_end ? ` · until ${when(u.period_end)}` : ""}${stripeUrl ? ` · <a href="${stripeUrl}" target="_blank" rel="noopener">open in Stripe</a>` : ""}</dd>` : stripeUrl ? `<dt>Stripe</dt><dd><a href="${stripeUrl}" target="_blank" rel="noopener">open customer</a></dd>` : ""}
+        ${u.apple_status ? `<dt>App Store</dt><dd>${esc(u.apple_plan)} · ${esc(u.apple_status)}${u.apple_expires ? ` · until ${when(u.apple_expires)}` : ""}</dd>` : ""}
+      </dl>
+      <div class="grid2">
+        <form class="box" data-form="grant"><h3>Give a plan</h3>
+          <p class="meta" style="margin:0 0 8px">Free of charge, on top of anything they pay for.</p>
+          <div class="actions"><select name="plan" style="width:auto"><option value="none">No plan</option><option value="plus" ${u.comp_plan === "plus" ? "selected" : ""}>Plus</option><option value="pro" ${u.comp_plan === "pro" ? "selected" : ""}>Pro</option></select>
+          <select name="days" style="width:auto"><option value="0">no end date</option><option value="7">for 7 days</option><option value="30">for 30 days</option><option value="90">for 90 days</option><option value="365">for a year</option></select>
+          <button class="btn primary">Save</button></div>
+          ${u.comp_plan ? `<p class="meta" style="margin:6px 0 0">Now: ${esc(u.comp_plan)}${u.comp_until ? ` until ${when(u.comp_until)}` : ", no end date"}</p>` : ""}</form>
+        <form class="box" data-form="note"><h3>Note (only admins see it)</h3>
+          <textarea class="note" name="note" maxlength="500" placeholder="e.g. KRGV newsroom, comped for the pilot">${esc(u.note)}</textarea>
+          <div class="actions" style="margin-top:6px"><button class="btn">Save note</button></div></form>
+      </div>
+      <div class="actions">
+        <button class="btn" data-a="link">${meta.reset_mail ? "Email a sign-in link" : "Make a sign-in link"}</button>
+        <button class="btn" data-a="signout">Sign out everywhere</button>
+        ${u.has_password ? '<button class="btn" data-a="clear-password">Remove password</button>' : ""}
+        <button class="btn ${u.disabled ? "" : "danger"}" data-a="${u.disabled ? "enable" : "disable"}">${u.disabled ? "Turn back on" : "Turn off account"}</button>
+        <button class="btn danger" data-a="delete">Delete</button>
+      </div>
+      <p class="err" hidden></p><div class="out"></div>
+      ${d.log.length ? `<h3>Admin history</h3><ul class="log">${d.log.map((l) => `<li>${when(l.at)} · <b>${esc(l.action)}</b> ${esc(l.detail || "")} <span class="meta">by ${esc(l.admin)}</span></li>`).join("")}</ul>` : ""}
+      <div class="actions" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-a="close">Done</button></div></div>`;
+    document.body.appendChild(back);
+    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); renderUsers(); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    const er = back.querySelector(".err"), out = back.querySelector(".out");
+    const act = async (body) => {
+      er.hidden = true;
+      try { return await api(`/api/admin/users/${id}`, { method: "POST", body: JSON.stringify(body) }); }
+      catch (x) { er.textContent = x.message; er.hidden = false; return null; }
+    };
+    back.addEventListener("submit", async (e) => {
+      e.preventDefault(); const f = e.target;
+      const r = f.dataset.form === "grant" ? await act({ action: "grant", plan: f.plan.value, days: +f.days.value })
+        : await act({ action: "note", note: f.note.value });
+      if (r) { back.remove(); document.removeEventListener("keydown", onKey); userModal(id); }
+    });
+    back.addEventListener("click", async (e) => {
+      if (e.target === back) return close();
+      const b = e.target.closest("[data-a]"); if (!b) return;
+      const a = b.dataset.a;
+      if (a === "close") return close();
+      const confirmLabel = { signout: "Sign them out?", "clear-password": "Remove password?", disable: "Turn off?", delete: "Delete for good?" }[a];
+      if (confirmLabel && !armed(b, confirmLabel)) return;
+      b.disabled = true;
+      const r = await act({ action: a, email: a === "link" && meta.reset_mail });
+      b.disabled = false;
+      if (!r) return;
+      if (a === "delete") return close();
+      if (a === "link") {
+        out.innerHTML = r.emailed ? `<p class="meta">Emailed to ${esc(u.email)}. It works once, for 20 minutes.</p>`
+          : `<p class="meta">Send this to ${esc(u.email)} yourself. It signs them in once (24 hours) and asks for a new password:</p><div class="tok">${esc(r.link)}</div>`;
+        return;
+      }
+      back.remove(); document.removeEventListener("keydown", onKey); userModal(id);
+    });
+  }
+
   async function load() {
     D = await api("/api/admin/requests");
     renderRequests(); renderStations();
@@ -263,10 +395,13 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
 
   document.querySelectorAll("[role=tab]").forEach((t) => t.onclick = () => {
     document.querySelectorAll("[role=tab]").forEach((x) => x.setAttribute("aria-selected", x === t));
-    ["requests", "stations", "admins"].forEach((k) => ($(`#p-${k}`).hidden = k !== t.dataset.t));
+    ["requests", "stations", "users", "admins"].forEach((k) => ($(`#p-${k}`).hidden = k !== t.dataset.t));
     if (t.dataset.t === "admins") renderAdmins();
+    if (t.dataset.t === "users") renderUsers();
+    history.replaceState(null, "", "#" + t.dataset.t);
   });
   load();
+  const tab0 = document.querySelector(`[role=tab][data-t="${location.hash.slice(1)}"]`); if (tab0) tab0.click();
 })();
 </script>
 </body>

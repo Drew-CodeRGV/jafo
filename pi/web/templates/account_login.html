@@ -15,7 +15,7 @@
 <body>
 <main class="wrap narrow">
   <div class="top">
-    <a class="brand" href="/pricing"><img src="/static/jafo-icon-512.png" alt="">JAFO Live</a>
+    <a class="brand" href="{{ "/pricing" if me.mode == "paid" else "/" }}"><img src="/static/jafo-icon-512.png" alt="">JAFO Live</a>
   </div>
   {% set msgs = {"google": "Google sign-in didn't work. Please try again.",
                  "google-not-configured": "Google sign-in isn't set up yet. Use your email and a password.",
@@ -26,11 +26,13 @@
                  "slow-down": "Too many tries. Wait a few minutes and try again.",
                  "email-failed": "We couldn't send the email. Please try again.",
                  "reset-not-configured": "Password reset by email isn't available yet. Use Continue with Google, or contact JAFO.",
-                 "link-expired": "That link has expired or was already used. Ask for a new one."} %}
+                 "link-expired": "That link has expired or was already used. Ask for a new one.",
+                 "disabled": "This account has been turned off. Contact JAFO if you think that's a mistake."} %}
 
   {% if mode == "signup" %}
   <h1>Create your account</h1>
-  <p class="lede">Free to create. Upgrade any time for the radio audio, the map and every incident.</p>
+  {% if me.mode == "login" %}<p class="lede">It's free. Your account opens up the radio audio, the live map and every incident.</p>
+  {% else %}<p class="lede">Free to create. Upgrade any time for the radio audio, the map and every incident.</p>{% endif %}
   {% elif mode == "forgot" %}
   <h1>Reset your password</h1>
   <p class="lede">We'll email you a link that signs you in so you can choose a new password.</p>
@@ -39,6 +41,7 @@
   <p class="lede">Welcome back. New here? <a href="?mode=signup&amp;next={{ next | urlencode }}">Create an account</a>.</p>
   {% endif %}
 
+  {% if why and not error %}<p class="note"><b>Sign in to keep going.</b> {{ "The Console and wall displays" if why == "pro" else "The radio audio, the live map and every incident" }} come with a free JAFO account. <a href="?mode=signup&amp;next={{ next | urlencode }}">Create one</a> in a few seconds.</p>{% endif %}
   {% if error %}<p class="err" role="alert">{{ msgs.get(error, "Something went wrong. Please try again.") }}</p>{% endif %}
   {% if sent %}<p class="ok" role="status"><b>Check your email.</b> If there's an account for {{ sent }}, a link is on its way. It works once, for 20 minutes.</p>{% endif %}
 
@@ -80,7 +83,7 @@
     {% if mode == "signup" %}Already have an account? <a href="?next={{ next | urlencode }}">Sign in</a>
     {% elif mode == "forgot" %}<a href="?next={{ next | urlencode }}">Back to sign in</a>
     {% else %}<a href="?mode=forgot">Forgot your password?</a> · <a href="?mode=signup&amp;next={{ next | urlencode }}">Create an account</a>{% endif %}
-    · <a href="/pricing">Plans</a></p>
+    {% if me.mode == "paid" %}· <a href="/pricing">Plans</a>{% endif %}</p>
 </main>
 </body>
 </html>

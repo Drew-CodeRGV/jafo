@@ -3,7 +3,17 @@
 Code: `pi/web/billing.py` (accounts, plans, Stripe, Apple, sign-in wall), gates in `live.py`, `air.py`,
 `cameras.py`, `app.py` (`/audio`), front end in `static/brief.js` + `static/paywall.js`, pages in
 `templates/{pricing,account,account_login,account_password,email_login}.html`.
-Everything is **off** until `JAFO_PAYWALL=1` in the hub's `/home/ubuntu/jafo/.env`.
+Admin: the **Users** tab at `jafo.live/admin#users` (code in `billing.py`, UI in `templates/admin_stations.html`).
+
+## Rollout: three access modes (`JAFO_ACCESS` in the hub's `/home/ubuntu/jafo/.env`, then restart jafo-web)
+
+| Phase | `JAFO_ACCESS` | What visitors get |
+|---|---|---|
+| 1. Logins (live since 2026-12-11) | `open` (default) | Everything open. "Sign in" in the Briefing header; accounts are optional. |
+| 2. Feature blocking | `login` | Anonymous = Free tier (big stories, no audio/map). **Any signed-in account gets everything** (`JAFO_SIGNIN_LEVEL=2`; set 1 to keep Console/walls for granted Pro). Upsells say "Create a free account". |
+| 3. Payments | `paid` | Free tier for everyone; Plus/Pro need Stripe, Apple, or a plan granted in the admin. |
+
+`JAFO_PAYWALL=1` is the old spelling of `JAFO_ACCESS=paid`. Before phase 2, sign the wall TVs in (any account; cookie lasts 400 days).
 
 ## Plans
 
@@ -61,9 +71,21 @@ Always Pro: owners (`JAFO_ADMIN_EMAILS`), admins, the edge (jafo.local sends its
    `JAFO_APPLE_ENV=Production`. Apple keeps 15% (Small Business Program) to 30%. US apps may also link out to
    web checkout instead of using in-app purchase; check current App Review rules before choosing.
 
+## User administration (`/admin` → Users)
+
+Any admin (owners + the Admins tab) can:
+* search by email, name or note; filter Everyone / Seen this week / New this week / Paying / On trial / Granted / Turned off; export CSV
+* **Give a plan** (Plus or Pro, no end date or 7/30/90/365 days) free of charge, on top of anything they pay for
+* **Make a sign-in link** (24 h, lands on "choose a new password"; emailed instead once Resend is set up)
+* **Sign out everywhere**, **Remove password**, **Turn off account** (signs them out, blocks sign-in), **Delete**
+  (refused while a Stripe/App Store subscription is live: cancel it first)
+* see sign-in method, email verified, Stripe/App Store state (link to the Stripe customer), and the admin history
+Every action is in `user_admin_log` and the jafo-web journal (`user admin <who> <action> <email>`).
+Sessions carry `users.session_ver`; bumping it (sign out everywhere, turn off, new password) ends old cookies.
+
 ## Operations
 
 * Check a user: `sqlite3 /var/jafo/jafo.db "SELECT email, plan, status, datetime(period_end,'unixepoch'), apple_plan, apple_status FROM users WHERE email='…'"`
-* Comp someone: add to `JAFO_COMP_EMAILS`, restart jafo-web.
+* Comp someone: Users tab → Give a plan (or `JAFO_COMP_EMAILS` + restart for permanent ones).
 * Webhook problems: `journalctl -u jafo-web | grep stripe`; Stripe Dashboard → Developers → Webhooks shows deliveries.
-* Kill switch: `JAFO_PAYWALL=0` + restart jafo-web; everyone is back to full access, accounts and subscriptions untouched.
+* Kill switch: `JAFO_ACCESS=open` + restart jafo-web; everyone is back to full access, accounts and subscriptions untouched.

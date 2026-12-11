@@ -379,7 +379,10 @@ Gotchas:
   `JAFO_BREAKING_MAX_PER_DAY` (4), `JAFO_BREAKING_GAP_MIN` (30). `JAFO_BREAKING_DRY_RUN=1` holds them;
   `--sample-breaking <id>` renders one as if live.
 - **Paywall + accounts (hub):** `pi/web/billing.py` (+ `templates/{pricing,account,account_login,email_login}.html`,
-  `static/{account.css,paywall.js}`). Dark until `JAFO_PAYWALL=1`; with it off `billing.level()` is always 2.
+  `static/{account.css,paywall.js}`). `JAFO_ACCESS` = `open` (default, everything open, accounts optional; `level()` always 2) | `login` (anonymous =
+  Free tier, any signed-in account = `JAFO_SIGNIN_LEVEL`, default 2) | `paid` (`JAFO_PAYWALL=1` = old spelling).
+  Admin **Users** tab (`/admin#users`, `/api/admin/users*`): grant plan (`comp_plan/comp_until`), turn off, sign out
+  everywhere (`session_ver` in the cookie), sign-in link, delete; logged to `user_admin_log`.
   Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
   (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.

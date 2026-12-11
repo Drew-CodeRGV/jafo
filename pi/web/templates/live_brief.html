@@ -56,9 +56,9 @@
       <a href="/live/{{ region_slug }}/map">Map</a>
       <a href="/live/{{ region_slug }}/pro">Pro</a>
       <a href="/live/{{ region_slug }}/wall/command">Walls</a>
-      {% if plan is defined and plan and plan.paywall %}
+      {% if plan is defined and plan and plan.accounts %}
         {% if plan.signed_in %}<a href="/account">Account</a>{% else %}<a href="/account/login?next=/live/{{ region_slug }}">Sign in</a>{% endif %}
-        {% if plan.level < 1 %}<a href="/pricing" class="up">Get Plus</a>{% endif %}
+        {% if plan.paywall and plan.level < 1 %}{% if plan.gate == "signin" %}<a href="/account/login?mode=signup&amp;next=/live/{{ region_slug }}" class="up">Join free</a>{% else %}<a href="/pricing" class="up">Get Plus</a>{% endif %}{% endif %}
       {% endif %}
     </nav>
     <div class="top-act">
@@ -235,8 +235,8 @@
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/radar.js?v=2"></script>
 <script src="/static/sharecard.js?v=3"></script>
-<script src="/static/paywall.js?v=1"></script>
-<script src="/static/brief.js?v=7"></script>
+<script src="/static/paywall.js?v=2"></script>
+<script src="/static/brief.js?v=8"></script>
 <script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

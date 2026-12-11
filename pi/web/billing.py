@@ -5,8 +5,12 @@ Plans (levels):  free 0 · plus 1 ($5/mo: every incident, audio, maps) · pro 2 
 Free viewers get the Briefing limited to newsworthy stories (newsworthy.py), no audio,
 no map. Push alerts stay free.
 
-Everything is dark until JAFO_PAYWALL=1: with it off, level() is always "pro" and the
-site behaves exactly as before. Owners/admins, the edge (jafo.local), node-token
+Access modes (JAFO_ACCESS):
+  open   (default) everything open to everyone, accounts optional; level() is always "pro".
+  login  anonymous viewers get the free tier; any signed-in account gets JAFO_SIGNIN_LEVEL
+         (default 2 = everything). Feature blocking without payments.
+  paid   free tier for everyone; Plus/Pro need a subscription (Stripe/Apple) or an admin grant.
+  JAFO_PAYWALL=1 is the older spelling of JAFO_ACCESS=paid. Owners/admins, the edge (jafo.local), node-token
 holders and JAFO_COMP_EMAILS always get pro.
 
 Sign-in:
@@ -18,7 +22,10 @@ Sign-in:
             A Google sign-in proves the address, so it wipes a password nobody has verified
             (stops someone pre-registering your email with their own password).
   JAFO_LOGIN_REQUIRED=1 makes even the free tier sign-in only.
-Session: signed cookie jafo_user (email), 400 days.
+Session: signed cookie jafo_user ({e: email, v: session_ver}), 400 days. Bumping users.session_ver
+(admin "sign out everywhere", disable, password change) ends every other session.
+Admin: /api/admin/users* (the Users tab in /admin): search, grant/remove a plan, disable,
+sign out everywhere, sign-in link, delete. Every action lands in user_admin_log.
 
 Apple (App Store subscriptions, for a future iOS app; JAFO_APPLE_BUNDLE_ID, JAFO_APPLE_APP_ID,
 JAFO_APPLE_ENV Sandbox|Production, JAFO_APPLE_PRODUCT_PLUS / _PRO, root certs in DATA_DIR/config/apple):
@@ -58,7 +65,12 @@ import fleet_admin as F
 
 bp = Blueprint("billing", __name__)
 
-PAYWALL = os.environ.get("JAFO_PAYWALL", "").strip().lower() in ("1", "true", "yes", "on")
+_PAYWALL_ENV = os.environ.get("JAFO_PAYWALL", "").strip().lower() in ("1", "true", "yes", "on")
+ACCESS = os.environ.get("JAFO_ACCESS", "").strip().lower()
+if ACCESS not in ("open", "login", "paid"):
+    ACCESS = "paid" if _PAYWALL_ENV else "open"
+PAYWALL = ACCESS != "open"          # any gating at all (callers test this)
+SIGNIN_LEVEL = int(os.environ.get("JAFO_SIGNIN_LEVEL", "2" if ACCESS == "login" else "0"))
 PLANS = {"free": 0, "plus": 1, "pro": 2}
 PLAN_NAMES = {0: "Free", 1: "Plus", 2: "Pro"}
 PRICES = {"plus": os.environ.get("JAFO_STRIPE_PRICE_PLUS", "").strip(),
@@ -107,9 +119,15 @@ def _db():
         have = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
         for col, typ in (("password_hash", "TEXT"), ("email_verified", "INTEGER DEFAULT 0"),
                          ("apple_token", "TEXT"), ("apple_otid", "TEXT"), ("apple_plan", "TEXT"),
-                         ("apple_status", "TEXT"), ("apple_expires", "INTEGER")):
+                         ("apple_status", "TEXT"), ("apple_expires", "INTEGER"),
+                         ("disabled", "INTEGER DEFAULT 0"), ("session_ver", "INTEGER DEFAULT 0"),
+                         ("comp_plan", "TEXT"), ("comp_until", "INTEGER"), ("admin_note", "TEXT"),
+                         ("last_seen_at", "INTEGER"), ("signup_method", "TEXT")):
             if col not in have:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
+        conn.execute("CREATE TABLE IF NOT EXISTS user_admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, "
+                     "admin TEXT, user_id INTEGER, email TEXT, action TEXT, detail TEXT)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_user_admin_log_user ON user_admin_log(user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_apple ON users(apple_otid)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_apple_tok ON users(apple_token)")
         conn.commit()
@@ -126,25 +144,39 @@ def _stripe():
 
 # ----------------------------------------------------------------------------- who + what plan
 
-def current_email(req=None) -> str:
+def _session(req=None) -> tuple[str, int]:
     raw = (req or request).cookies.get(COOKIE, "")
     if not raw:
-        return ""
+        return "", 0
     try:
-        return _signer.loads(raw, max_age=COOKIE_AGE, salt="jafo-user")
+        v = _signer.loads(raw, max_age=COOKIE_AGE, salt="jafo-user")
     except BadSignature:
-        return ""
+        return "", 0
+    if isinstance(v, dict):
+        return str(v.get("e") or ""), int(v.get("v") or 0)
+    return str(v), 0          # cookies from before session versions
+
+
+def current_email(req=None) -> str:
+    u = current_user(req)
+    return u["email"] if u else ""
 
 
 def current_user(req=None) -> dict | None:
+    """The signed-in, enabled user whose session is still valid, else None."""
     if "jafo_user_row" in g:
         return g.jafo_user_row
-    email, row = current_email(req), None
+    (email, ver), row = _session(req), None
     if email:
         conn = _db()
         try:
             r = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
             row = dict(r) if r else None
+            if row and (row.get("disabled") or int(row.get("session_ver") or 0) != ver):
+                row = None
+            elif row and (row.get("last_seen_at") or 0) < time.time() - 900:
+                conn.execute("UPDATE users SET last_seen_at = ? WHERE id = ?", (int(time.time()), row["id"]))
+                conn.commit()
         finally:
             conn.close()
     g.jafo_user_row = row
@@ -156,9 +188,11 @@ def _user_level(u: dict | None) -> int:
         return 0
     if u["email"] in COMP or u["email"] in F.OWNERS:
         return 2
-    lv, now = 0, time.time()
+    lv, now = SIGNIN_LEVEL, time.time()
+    if u.get("comp_plan") in PLANS and (not u.get("comp_until") or u["comp_until"] > now):
+        lv = max(lv, PLANS[u["comp_plan"]])
     if u.get("status") in LIVE_STATUS and (u.get("period_end") or 0) + GRACE > now:
-        lv = PLANS.get(u.get("plan") or "free", 0)
+        lv = max(lv, PLANS.get(u.get("plan") or "free", 0))
     if u.get("apple_status") == "active" and (u.get("apple_expires") or 0) + GRACE > now:
         lv = max(lv, PLANS.get(u.get("apple_plan") or "free", 0))
     return lv
@@ -187,25 +221,37 @@ def level(req=None) -> int:
     return lv
 
 
+def _signin_unlocks(lvl: int) -> bool:
+    """Would signing in (no payment) lift this viewer to `lvl`?"""
+    return ACCESS == "login" and SIGNIN_LEVEL >= lvl and not current_user()
+
+
 def need(lvl: int):
     """For API views: 402 JSON when the viewer's plan is below `lvl`."""
     if level() < lvl:
-        abort(make_response(jsonify(error="upgrade", need="plus" if lvl == 1 else "pro",
-                                    pricing="/pricing"), 402))
+        nd = "plus" if lvl == 1 else "pro"
+        if _signin_unlocks(lvl):
+            abort(make_response(jsonify(error="signin", need=nd, login="/account/login"), 402))
+        abort(make_response(jsonify(error="upgrade", need=nd, pricing="/pricing"), 402))
 
 
 def page_gate(lvl: int):
-    """For page views: a redirect to /pricing when below `lvl`, else None."""
+    """For page views: a redirect to sign-in (login mode) or /pricing when below `lvl`, else None."""
     if level() >= lvl:
         return None
     nxt = request.full_path.rstrip("?")
-    return redirect("/pricing?" + urllib.parse.urlencode({"need": "plus" if lvl == 1 else "pro", "next": nxt}))
+    nd = "plus" if lvl == 1 else "pro"
+    if _signin_unlocks(lvl):
+        return redirect("/account/login?" + urllib.parse.urlencode({"next": nxt, "why": nd}))
+    return redirect("/pricing?" + urllib.parse.urlencode({"need": nd, "next": nxt}))
 
 
 def me() -> dict:
     u = current_user()
     lv = level()
-    return {"paywall": PAYWALL, "level": lv, "plan": PLAN_NAMES[lv].lower(),
+    return {"paywall": PAYWALL, "mode": ACCESS, "accounts": True,
+            "gate": "signin" if (ACCESS == "login" and not u and SIGNIN_LEVEL > 0) else "plan",
+            "signin_level": SIGNIN_LEVEL, "level": lv, "plan": PLAN_NAMES[lv].lower(),
             "signed_in": bool(u), "email": (u or {}).get("email", ""),
             "status": (u or {}).get("status"), "period_end": (u or {}).get("period_end"),
             "trial_available": bool(TRIAL_DAYS) and not (u or {}).get("trial_used"),
@@ -245,13 +291,22 @@ def signed_in_response(email: str, name: str | None, dest: str, verified: bool =
                          "THEN NULL ELSE password_hash END, email_verified = 1 WHERE email = ?", (email,))
         conn.execute("UPDATE users SET apple_token = ? WHERE email = ? AND apple_token IS NULL",
                      (str(uuid.uuid4()), email))
+        conn.execute("UPDATE users SET signup_method = ? WHERE email = ? AND signup_method IS NULL",
+                     ("google" if verified else "password", email))
         conn.commit()
+        row = conn.execute("SELECT disabled, session_ver FROM users WHERE email = ?", (email,)).fetchone()
     finally:
         conn.close()
+    if row["disabled"]:
+        return _back(error="disabled")
     resp = make_response(redirect(dest or "/account"))
-    resp.set_cookie(COOKIE, _signer.dumps(email, salt="jafo-user"), max_age=COOKIE_AGE,
-                    httponly=True, secure=F._cookie_secure(), samesite="Lax")
+    set_session(resp, email, int(row["session_ver"] or 0))
     return resp
+
+
+def set_session(resp, email: str, ver: int) -> None:
+    resp.set_cookie(COOKIE, _signer.dumps({"e": email, "v": ver}, salt="jafo-user"), max_age=COOKIE_AGE,
+                    httponly=True, secure=F._cookie_secure(), samesite="Lax")
 
 
 @bp.route("/account/login")
@@ -260,7 +315,8 @@ def login_page():
         return redirect(_next())
     return render_template("account_login.html", view="account", next=_next(), me=me(),
                            error=request.args.get("error", ""), sent=request.args.get("sent", ""),
-                           mode=request.args.get("mode", "login"), email=request.args.get("email", ""))
+                           mode=request.args.get("mode", "login"), email=request.args.get("email", ""),
+                           why=request.args.get("why", "") if ACCESS == "login" else "")
 
 
 @bp.route("/account/auth/google")
@@ -344,8 +400,8 @@ def signup():
         if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
             return _back(error="exists", next=nxt, email=email)
         now = int(time.time())
-        conn.execute("INSERT INTO users (email, created_at, last_login_at, password_hash, email_verified, apple_token) "
-                     "VALUES (?, ?, ?, ?, 0, ?)", (email, now, now, generate_password_hash(pw), str(uuid.uuid4())))
+        conn.execute("INSERT INTO users (email, created_at, last_login_at, password_hash, email_verified, apple_token, "
+                     "signup_method) VALUES (?, ?, ?, ?, 0, ?, 'password')", (email, now, now, generate_password_hash(pw), str(uuid.uuid4())))
         conn.commit()
     finally:
         conn.close()
@@ -401,13 +457,17 @@ def set_password():
             return redirect("/account/password?error=short-password")
         conn = _db()
         try:
-            # Reaching here through an emailed link or Google proves the address.
-            conn.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?",
-                         (generate_password_hash(pw), u["id"]))
+            # A new password signs out every other session. (Verification only comes from
+            # Google or an emailed link, never from setting a password.)
+            ver = int(u.get("session_ver") or 0) + 1
+            conn.execute("UPDATE users SET password_hash = ?, session_ver = ? WHERE id = ?",
+                         (generate_password_hash(pw), ver, u["id"]))
             conn.commit()
         finally:
             conn.close()
-        return redirect("/account?pw=1")
+        resp = make_response(redirect("/account?pw=1"))
+        set_session(resp, u["email"], ver)
+        return resp
     return render_template("account_password.html", view="account", error=request.args.get("error", ""),
                            reset=request.args.get("reset") == "1", **_ctx())
 
@@ -431,7 +491,7 @@ def email_verify():
 
 @bp.route("/account/logout")
 def logout():
-    resp = make_response(redirect("/pricing"))
+    resp = make_response(redirect("/pricing" if ACCESS == "paid" else "/"))
     resp.delete_cookie(COOKIE, samesite="Lax")
     return resp
 
@@ -690,7 +750,7 @@ _OPEN = ("/live/sw.js", "/live/manifest.webmanifest", "/api/live/push/", "/api/l
 def _login_wall():
     """With JAFO_PAYWALL and JAFO_LOGIN_REQUIRED on, /live pages and their APIs need an account
     (any plan). Owners, the edge and node tokens pass; share pages (/i/<id>) stay public."""
-    if not (PAYWALL and LOGIN_REQUIRED):
+    if not (PAYWALL and LOGIN_REQUIRED):   # any mode but open
         return None
     p = request.path
     if not (p.startswith("/live/") or p.startswith("/api/live/")) or p.startswith(_OPEN):
@@ -700,3 +760,198 @@ def _login_wall():
     if p.startswith("/api/"):
         return jsonify(error="signin", login="/account/login"), 401
     return redirect("/account/login?" + urllib.parse.urlencode({"next": request.full_path.rstrip("?")}))
+
+
+# ----------------------------------------------------------------------------- admin: users
+
+def _admin() -> str:
+    F._need_admin()
+    return F._who() or "token"
+
+
+def _log(conn, admin: str, u: dict, action: str, detail: str = "") -> None:
+    conn.execute("INSERT INTO user_admin_log (at, admin, user_id, email, action, detail) VALUES (?, ?, ?, ?, ?, ?)",
+                 (int(time.time()), admin, u["id"], u["email"], action, detail))
+    A.app.logger.info("user admin %s %s %s %s", admin, action, u["email"], detail)
+
+
+def _describe(u: dict) -> dict:
+    """What an admin needs to see about one user (no secrets)."""
+    now = time.time()
+    src = []
+    if u["email"] in F.OWNERS:
+        src.append("owner")
+    if u["email"] in COMP:
+        src.append("comp (.env)")
+    if u.get("comp_plan") in PLANS and (not u.get("comp_until") or u["comp_until"] > now):
+        src.append(f"granted {u['comp_plan']}" + (" until " + time.strftime("%Y-%m-%d", time.gmtime(u["comp_until"]))
+                                                  if u.get("comp_until") else ""))
+    if u.get("status") in LIVE_STATUS and (u.get("period_end") or 0) + GRACE > now:
+        src.append(f"stripe {u.get('plan')} ({u.get('status')})")
+    if _apple_live(u):
+        src.append(f"apple {u.get('apple_plan')}")
+    lv = _user_level(u)
+    return {
+        "id": u["id"], "email": u["email"], "name": u.get("name"),
+        "created_at": u.get("created_at"), "last_login_at": u.get("last_login_at"),
+        "last_seen_at": u.get("last_seen_at"),
+        "method": u.get("signup_method") or ("password" if u.get("password_hash") else "google"),
+        "has_password": bool(u.get("password_hash")), "verified": bool(u.get("email_verified")),
+        "disabled": bool(u.get("disabled")),
+        "level": lv, "plan": PLAN_NAMES[lv], "sources": src,
+        "comp_plan": u.get("comp_plan"), "comp_until": u.get("comp_until"),
+        "stripe_customer_id": u.get("stripe_customer_id"), "sub_id": u.get("sub_id"),
+        "stripe_plan": u.get("plan"), "stripe_status": u.get("status"), "period_end": u.get("period_end"),
+        "apple_plan": u.get("apple_plan"), "apple_status": u.get("apple_status"),
+        "apple_expires": u.get("apple_expires"), "note": u.get("admin_note") or "",
+    }
+
+
+def _get_user(conn, uid: int) -> dict:
+    r = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    if not r:
+        abort(make_response(jsonify(error="no such user"), 404))
+    return dict(r)
+
+
+_FILTERS = {
+    "all": "1",
+    "paying": "(status IN ('active','trialing','past_due') OR apple_status = 'active')",
+    "trial": "status = 'trialing'",
+    "granted": "comp_plan IN ('plus','pro') AND (comp_until IS NULL OR comp_until > strftime('%s','now'))",
+    "disabled": "disabled = 1",
+    "new": "created_at > strftime('%s','now') - 7*86400",
+    "active": "COALESCE(last_seen_at, last_login_at) > strftime('%s','now') - 7*86400",
+}
+
+
+@bp.route("/api/admin/users")
+def admin_users():
+    _admin()
+    q = (request.args.get("q") or "").strip().lower()
+    flt = _FILTERS.get(request.args.get("filter") or "all", "1")
+    limit = min(max(int(request.args.get("limit") or 100), 1), 500)
+    offset = max(int(request.args.get("offset") or 0), 0)
+    where, args = [flt], []
+    if q:
+        where.append("(LOWER(email) LIKE ? OR LOWER(COALESCE(name,'')) LIKE ? OR LOWER(COALESCE(admin_note,'')) LIKE ?)")
+        args += [f"%{q}%"] * 3
+    sql_w = " AND ".join(where)
+    conn = _db()
+    try:
+        total = conn.execute(f"SELECT COUNT(*) FROM users WHERE {sql_w}", args).fetchone()[0]
+        rows = [dict(r) for r in conn.execute(
+            f"SELECT * FROM users WHERE {sql_w} ORDER BY created_at DESC LIMIT ? OFFSET ?", args + [limit, offset])]
+        stats = {k: conn.execute(f"SELECT COUNT(*) FROM users WHERE {w}").fetchone()[0] for k, w in _FILTERS.items()}
+    finally:
+        conn.close()
+    resp = jsonify(users=[_describe(r) for r in rows], total=total, stats=stats, mode=ACCESS,
+                   signin_level=SIGNIN_LEVEL, reset_mail=bool(RESEND_KEY), stripe=bool(STRIPE_KEY),
+                   stripe_test=STRIPE_KEY.startswith("sk_test"))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.route("/api/admin/users/<int:uid>")
+def admin_user(uid: int):
+    _admin()
+    conn = _db()
+    try:
+        u = _get_user(conn, uid)
+        log = [dict(r) for r in conn.execute(
+            "SELECT at, admin, action, detail FROM user_admin_log WHERE user_id = ? ORDER BY id DESC LIMIT 50", (uid,))]
+    finally:
+        conn.close()
+    resp = jsonify(user=_describe(u), log=log)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.route("/api/admin/users/<int:uid>", methods=["POST"])
+def admin_user_action(uid: int):
+    who = _admin()
+    d = request.get_json(silent=True) or {}
+    act = str(d.get("action") or "")
+    out: dict = {}
+    conn = _db()
+    try:
+        u = _get_user(conn, uid)
+        if act == "grant":
+            plan = str(d.get("plan") or "")
+            if plan not in ("plus", "pro", "none"):
+                return jsonify(error="plan must be plus, pro or none"), 400
+            days = int(d.get("days") or 0)
+            until = int(time.time()) + days * 86400 if days > 0 and plan != "none" else None
+            conn.execute("UPDATE users SET comp_plan = ?, comp_until = ? WHERE id = ?",
+                         (None if plan == "none" else plan, until, uid))
+            _log(conn, who, u, "grant", f"{plan}" + (f" for {days} days" if until else ""))
+        elif act in ("disable", "enable"):
+            conn.execute("UPDATE users SET disabled = ?, session_ver = COALESCE(session_ver, 0) + ? WHERE id = ?",
+                         (1 if act == "disable" else 0, 1 if act == "disable" else 0, uid))
+            _log(conn, who, u, act)
+        elif act == "signout":
+            conn.execute("UPDATE users SET session_ver = COALESCE(session_ver, 0) + 1 WHERE id = ?", (uid,))
+            _log(conn, who, u, "signout", "every session")
+        elif act == "clear-password":
+            conn.execute("UPDATE users SET password_hash = NULL, session_ver = COALESCE(session_ver, 0) + 1 "
+                         "WHERE id = ?", (uid,))
+            _log(conn, who, u, "clear-password")
+        elif act == "note":
+            note = str(d.get("note") or "")[:500]
+            conn.execute("UPDATE users SET admin_note = ? WHERE id = ?", (note, uid))
+            _log(conn, who, u, "note", note[:80])
+        elif act == "link":
+            # A one-time sign-in link that lands on "choose a new password": emailed when Resend
+            # is set up and asked for, else handed back for the admin to send (24 h).
+            sent = False
+            if d.get("email") and RESEND_KEY:
+                sent = _send_link(u["email"], "/account/password?reset=1", "Reset your JAFO password",
+                                  "Tap to sign in to JAFO and choose a new password:")
+            if not sent:
+                tok, now = secrets.token_urlsafe(32), int(time.time())
+                conn.execute("INSERT INTO login_links (token_hash, email, next, created_at, expires_at) "
+                             "VALUES (?, ?, ?, ?, ?)", (hashlib.sha256(tok.encode()).hexdigest(), u["email"],
+                                                        "/account/password?reset=1", now, now + 86400))
+                out["link"] = f"{F.PUBLIC_URL}/account/verify?t={tok}"
+            out["emailed"] = sent
+            _log(conn, who, u, "link", "emailed" if sent else "copied")
+        elif act == "delete":
+            if (u.get("status") in LIVE_STATUS and u.get("sub_id")) or _apple_live(u):
+                return jsonify(error="This person has a live subscription. Cancel it in Stripe "
+                                     "(or it ends in the App Store) before deleting the account."), 409
+            conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+            _log(conn, who, u, "delete")
+            conn.commit()
+            return jsonify(ok=True, deleted=True)
+        else:
+            return jsonify(error="unknown action"), 400
+        conn.commit()
+        u = _get_user(conn, uid)
+    finally:
+        conn.close()
+    return jsonify(ok=True, user=_describe(u), **out)
+
+
+@bp.route("/api/admin/users.csv")
+def admin_users_csv():
+    import csv
+    import io
+    _admin()
+    conn = _db()
+    try:
+        rows = [_describe(dict(r)) for r in conn.execute("SELECT * FROM users ORDER BY created_at")]
+    finally:
+        conn.close()
+    buf = io.StringIO()
+    cols = ["id", "email", "name", "plan", "method", "verified", "disabled", "created_at", "last_login_at",
+            "last_seen_at", "stripe_status", "period_end", "apple_status", "comp_plan", "comp_until", "note"]
+    w = csv.writer(buf)
+    w.writerow(cols + ["sources"])
+    for r in rows:
+        w.writerow([time.strftime("%Y-%m-%d %H:%M", time.gmtime(r[c])) if c.endswith(("_at", "_end", "_until")) and r[c]
+                    else r[c] for c in cols] + ["; ".join(r["sources"])])
+    resp = make_response(buf.getvalue())
+    resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+    resp.headers["Content-Disposition"] = "attachment; filename=jafo-users.csv"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp

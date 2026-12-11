@@ -11,6 +11,15 @@
     more: "See every incident, not just the big stories, with JAFO Plus.",
     pro: "The Console and wall displays come with JAFO Pro.",
   };
+  const SIGNIN_COPY = {
+    map: "The live map, Near me and traffic cameras open up with a JAFO account.",
+    near: "Near me puts everything around you on a map. It opens up with a JAFO account.",
+    audio: "Hear the actual radio calls with a JAFO account.",
+    story: "This one isn't one of the big stories. A JAFO account shows you every incident.",
+    radio: "The live radio wire opens up with a JAFO account.",
+    more: "A JAFO account shows every incident, not just the big stories, with the audio and the map.",
+    pro: "The Console and the wall displays open up with a JAFO account.",
+  };
   const CSS = `
 .jpw-bg{position:fixed;inset:0;z-index:10001;background:rgba(5,8,15,.6);display:grid;place-items:end center;padding:12px;overscroll-behavior:contain}
 @media(min-width:640px){.jpw-bg{place-items:center}}
@@ -34,6 +43,15 @@
     const next = location.pathname + location.search + location.hash;
     const bg = document.createElement("div"); bg.className = "jpw-bg";
     const name = need === "pro" ? "JAFO Pro" : "JAFO Plus";
+    if (plan.gate === "signin") {   // JAFO_ACCESS=login: a free account is all it takes
+      const lead = SIGNIN_COPY[what] || SIGNIN_COPY[need === "pro" ? "pro" : "more"];
+      bg.innerHTML = `<div class="jpw" role="dialog" aria-modal="true" aria-labelledby="jpw-h">
+        <h2 id="jpw-h">Sign in to keep going</h2>
+        <p>${lead} It's free, and takes a few seconds with Google or your email.</p>
+        <a class="jpw-go" href="/account/login?mode=signup&next=${encodeURIComponent(next)}">Create a free account</a>
+        <button type="button" class="jpw-no">Not now</button>
+        <a class="jpw-in" href="/account/login?next=${encodeURIComponent(next)}">Already have one? Sign in</a></div>`;
+    } else
     bg.innerHTML = `<div class="jpw" role="dialog" aria-modal="true" aria-labelledby="jpw-h">
       <h2 id="jpw-h">Get ${name}</h2>
       <p>${COPY[what] || COPY[need === "pro" ? "pro" : "more"]}</p>

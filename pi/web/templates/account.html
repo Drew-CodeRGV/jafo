@@ -24,7 +24,9 @@
   <p class="err" id="err" role="alert" hidden></p>
 
   <div class="card">
-    <h2>{{ me.plan | capitalize }} plan</h2>
+    {% if me.mode != "paid" and not user.sub_id and not user.apple_status %}<h2>Your JAFO account</h2>
+    <p style="margin:0 0 10px;color:var(--ink-2)">{% if me.mode == "login" %}Signing in opens up the radio audio, the live map and every incident.{% else %}You're signed in.{% endif %}</p>
+    {% else %}<h2>{{ me.plan | capitalize }} plan</h2>{% endif %}
     <dl class="kv">
       <dt>Signed in as</dt><dd>{{ user.email }}</dd>
       {% if user.status %}<dt>Status</dt><dd>{{ {"trialing": "Free trial", "active": "Active", "past_due": "Payment problem — update your card", "canceled": "Cancelled", "unpaid": "Unpaid", "incomplete": "Waiting for payment"}.get(user.status, user.status) }}</dd>{% endif %}
@@ -33,7 +35,7 @@
     <div class="row">
       {% if me.billed_by == "apple" %}<p class="note" style="margin:0;flex:1 1 100%">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
       {% elif user.stripe_customer_id %}<button type="button" class="btn" id="portal">Manage billing</button>{% endif %}
-      {% if me.level < 2 %}<a class="btn primary" href="/pricing">{{ "Upgrade to Pro" if me.level == 1 else "See plans" }}</a>{% endif %}
+      {% if me.level < 2 and me.mode == "paid" %}<a class="btn primary" href="/pricing">{{ "Upgrade to Pro" if me.level == 1 else "See plans" }}</a>{% endif %}
     </div>
   </div>
   <p class="fine">{% if me.billed_by != "apple" %}Manage billing opens Stripe, where you can change your card, see invoices or cancel. · {% endif %}<a href="/account/password">{{ "Change password" if me.has_password else "Set a password" }}</a> · <a href="/account/logout">Sign out</a></p>
