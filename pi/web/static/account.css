@@ -54,8 +54,9 @@ h1 { font: 800 clamp(30px, 6vw, 46px)/1.08 var(--f-display); letter-spacing: -.0
 .card h2 { font: 750 21px/1.25 var(--f-display); margin: 0 0 8px; }
 .stack { display: grid; gap: 10px; }
 label { font-weight: 600; font-size: 15px; }
-input[type=email] { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); font: 400 17px var(--f-body); }
-input[type=email]:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+input[type=email], input[type=password] { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); font: 400 17px var(--f-body); }
+input[type=email]:focus-visible, input[type=password]:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.hint { font-weight: 400; color: var(--ink-3); }
 .or { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 14px; margin: 14px 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
 .gbtn svg { width: 20px; height: 20px; }

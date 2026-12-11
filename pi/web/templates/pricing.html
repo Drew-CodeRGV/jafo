@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
 <script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/static/account.css?v=1">
+<link rel="stylesheet" href="/static/account.css?v=2">
 </head>
 <body>
 <main class="wrap">
@@ -93,6 +93,7 @@
       const d = await r.json().catch(() => ({}));
       if (d.url) { location.href = d.url; return; }
       if (d.login) { location.href = d.login; return; }
+      if (d.message) { err.textContent = d.message; err.hidden = false; b.disabled = false; b.textContent = label; return; }
       throw new Error();
     } catch (e) {
       err.textContent = "Couldn't open checkout. Please try again in a minute."; err.hidden = false;

@@ -185,7 +185,7 @@ def google_callback():
         if not ok or not email:
             return redirect("/account/login?error=google")
         import billing
-        resp = billing.signed_in_response(email, claims.get("name"), st.get("next") or "/account")
+        resp = billing.signed_in_response(email, claims.get("name"), st.get("next") or "/account", verified=True)
         resp.delete_cookie("jafo_oauth")
         return resp
     if not ok or not email:

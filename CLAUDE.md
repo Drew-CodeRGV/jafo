@@ -385,8 +385,10 @@ Gotchas:
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.
   Gates: `B.page_gate(n)` on pages (redirect to /pricing), `B.need(n)` on APIs (402 JSON), `/api/live/incidents`
   filters free viewers and returns `locked`; `/audio/*` needs Plus. Sign-in: Google reuses the admin OAuth client
-  and its `/admin/auth/google/callback` (mode "user" in the oauth cookie), email magic links via Resend
-  (`JAFO_RESEND_API_KEY`, `JAFO_MAIL_FROM`). Stripe: `scripts/stripe_setup.py <key>` creates prices, webhook
+  and its `/admin/auth/google/callback` (mode "user" in the oauth cookie), or email + password (forgot-password
+  links via Resend, `JAFO_RESEND_API_KEY`, `JAFO_MAIL_FROM`); `JAFO_LOGIN_REQUIRED=1` puts the free tier behind
+  sign-in too. Apple App Store subscriptions (StoreKit 2 JWS + Server Notifications V2, `JAFO_APPLE_*`) are
+  server-ready for a future iOS app. Runbook and Drew's next steps: `docs/PAYWALL.md`. Stripe: `scripts/stripe_setup.py <key>` creates prices, webhook
   (`/api/billing/webhook`) and portal and prints the env lines (`JAFO_STRIPE_*`); `JAFO_TRIAL_DAYS` (7, once per
   account). The webhook is the source of truth (`users.plan/status/period_end`, 3-day grace).
   `pi/web/newsworthy.py` is the Python port of `newsworthy.js` shared with social_post.py.

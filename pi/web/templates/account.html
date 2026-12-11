@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
 <script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/static/account.css?v=1">
+<link rel="stylesheet" href="/static/account.css?v=2">
 </head>
 <body>
 <main class="wrap narrow">
@@ -20,6 +20,7 @@
   </div>
   <h1>Your account</h1>
   {% if welcome %}<p class="ok" role="status"><b>You're all set.</b> It can take a few seconds for a new plan to show up here; refresh if it still says Free.</p>{% endif %}
+  {% if pw_saved %}<p class="ok" role="status"><b>Password saved.</b> You can sign in with your email and password now.</p>{% endif %}
   <p class="err" id="err" role="alert" hidden></p>
 
   <div class="card">
@@ -30,11 +31,12 @@
       {% if user.period_end and user.status in ("trialing", "active", "past_due") %}<dt>{{ "Trial ends" if user.status == "trialing" else "Renews" }}</dt><dd data-ts="{{ user.period_end }}"></dd>{% endif %}
     </dl>
     <div class="row">
-      {% if user.stripe_customer_id %}<button type="button" class="btn" id="portal">Manage billing</button>{% endif %}
+      {% if me.billed_by == "apple" %}<p class="note" style="margin:0;flex:1 1 100%">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
+      {% elif user.stripe_customer_id %}<button type="button" class="btn" id="portal">Manage billing</button>{% endif %}
       {% if me.level < 2 %}<a class="btn primary" href="/pricing">{{ "Upgrade to Pro" if me.level == 1 else "See plans" }}</a>{% endif %}
     </div>
   </div>
-  <p class="fine">Manage billing opens Stripe, where you can change your card, see invoices or cancel. · <a href="/account/logout">Sign out</a></p>
+  <p class="fine">{% if me.billed_by != "apple" %}Manage billing opens Stripe, where you can change your card, see invoices or cancel. · {% endif %}<a href="/account/password">{{ "Change password" if me.has_password else "Set a password" }}</a> · <a href="/account/logout">Sign out</a></p>
 </main>
 <script>
 (() => {
