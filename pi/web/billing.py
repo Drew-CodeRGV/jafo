@@ -254,30 +254,68 @@ FULL_COOKIE = "jafo_full"
 FULL_REASONS = {"law": "Law enforcement", "medical": "Medical", "fire": "Fire / EMS", "press": "Press", "other": "Other"}
 
 
-def full_allowed(u: dict | None) -> bool:
+def full_scope(u: dict | None):
+    """Where this person may see unredacted transcripts: "all" (owner, or granted by the owner),
+    a set of region ids (a station owner: their own live station's area), or None."""
     if not u or not u.get("email_verified") or u.get("disabled"):
-        return False
+        return None
     if u["email"] in F.OWNERS:
-        return True
-    return bool(u.get("full_access")) and (not u.get("full_until") or u["full_until"] > time.time())
-
-
-def full_view(req=None) -> bool:
-    """Should this request get unredacted content? (switch on + allowed). Logged once per request."""
-    if "jafo_full" in g:
-        return g.jafo_full
-    req = req or request
-    on = False
+        return "all"
+    if u.get("full_access") and (not u.get("full_until") or u["full_until"] > time.time()):
+        return "all"
+    conn = _perk_db()
     try:
-        if req.cookies.get(FULL_COOKIE) == "1" and not A._is_edge_node():
-            u = current_user(req)
-            on = full_allowed(u)
-            if on and req.path.startswith("/api/"):
-                A.app.logger.info("full view %s %s", u["email"], req.full_path.rstrip("?"))
-    except Exception:
-        on = False
-    g.jafo_full = on
-    return on
+        regions = {r[0] for r in conn.execute(f"SELECT n.region_id FROM nodes n WHERE LOWER(n.owner_email) = ? "
+                                              f"AND {_live_nodes_sql()}", (u["email"].lower(),))}
+    finally:
+        conn.close()
+    return regions or None
+
+
+def full_allowed(u: dict | None) -> bool:
+    return full_scope(u) is not None
+
+
+def _node_full_scope(req):
+    """A jafo.local station whose operator switched on unredacted (header X-Jafo-Full: 1 on its node-token
+    requests): its own region only."""
+    if req.headers.get("X-Jafo-Full") != "1" or not A._req_token(req):
+        return None
+    nid = A._node_id_from_token(req)
+    if nid is None:
+        return None
+    conn = A.get_db()
+    try:
+        r = conn.execute("SELECT region_id FROM nodes WHERE id = ? AND status = 'active'", (nid,)).fetchone()
+    finally:
+        conn.close()
+    return {r[0]} if r else None
+
+
+def full_view(req=None, region_id=None) -> bool:
+    """Should this request get unredacted content? Switch on + allowed + (for a station owner or a
+    jafo.local station) the content is in their own region. Logged once per request."""
+    req = req or request
+    if "jafo_full_scope" not in g:
+        scope, who = None, ""
+        try:
+            if not A._is_edge_node():
+                scope = _node_full_scope(req)
+                who = "node" if scope else ""
+                if scope is None and req.cookies.get(FULL_COOKIE) == "1":
+                    u = current_user(req)
+                    scope, who = full_scope(u), (u or {}).get("email", "")
+        except Exception:
+            scope = None
+        g.jafo_full_scope, g.jafo_full_who = scope, who
+    scope = g.jafo_full_scope
+    if scope is None:
+        return False
+    ok = scope == "all" or (region_id is not None and region_id in scope) or (region_id is None and scope == "all")
+    if ok and req.path.startswith("/api/") and not g.get("jafo_full_logged"):
+        g.jafo_full_logged = True
+        A.app.logger.info("full view %s %s", g.jafo_full_who, req.full_path.rstrip("?"))
+    return ok
 
 
 @bp.route("/api/account/full", methods=["POST"])
@@ -429,7 +467,9 @@ def me() -> dict:
             "tier_source": tier_source(u), "cancel_at": (u or {}).get("cancel_at"),
             "sub_plan": (u or {}).get("plan") if (u or {}).get("status") in LIVE_STATUS else None,
             "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"]),
-            "full_allowed": full_allowed(u), "full_on": full_view(), "can_share": can_share(),
+            "full_allowed": full_allowed(u), "full_on": bool(u) and request.cookies.get(FULL_COOKIE) == "1" and full_allowed(u),
+            "full_scope": ("all" if full_scope(u) == "all" else "region" if full_scope(u) else None),
+            "can_share": can_share(),
             "stations": my_stations(u) if request.path in ("/account", "/api/me") else []}
 
 

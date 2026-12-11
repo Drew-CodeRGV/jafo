@@ -13,11 +13,13 @@ JAFO_HUB_URL is set (edge role).
 
 from __future__ import annotations
 
+import json
 import os
 import time
+from pathlib import Path
 
 import requests
-from flask import Blueprint, Response, abort, current_app, redirect, render_template, request
+from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request
 
 bp = Blueprint("live_edge", __name__)
 
@@ -34,6 +36,50 @@ PROXY_TTL = float(os.environ.get("JAFO_EDGE_PROXY_TTL", "4"))
 # when the hub's paywall is on). Never sent anywhere but HUB.
 _AUTH = {"Authorization": "Bearer " + os.environ["JAFO_NODE_TOKEN"].strip()} \
     if os.environ.get("JAFO_NODE_TOKEN", "").strip() else {}
+
+
+# The station operator's switch (jafo.local has no accounts): show transcripts unredacted. When on, the
+# edge asks the hub with X-Jafo-Full: 1 on its node-token requests; the hub honours it only for this
+# station's own region (billing._node_full_scope). Stored on the Pi, not on the hub.
+SETTINGS = Path(os.environ.get("JAFO_DATA_DIR") or (Path.home() / "jafo-data")) / "config" / "edge_settings.json"
+_settings_cache: list = [0.0, {}]
+
+
+def _settings() -> dict:
+    """Re-read whenever the file changes (every gunicorn worker sees a toggle at once)."""
+    try:
+        mt = SETTINGS.stat().st_mtime
+    except OSError:
+        return {}
+    if mt != _settings_cache[0]:
+        try:
+            _settings_cache[:] = [mt, json.loads(SETTINGS.read_text())]
+        except Exception:
+            _settings_cache[:] = [mt, {}]
+    return _settings_cache[1]
+
+
+def _unredacted() -> bool:
+    return bool(_settings().get("unredacted"))
+
+
+@bp.route("/api/me")
+def edge_me():
+    """What the shared front end asks for. No accounts on jafo.local: the operator owns everything."""
+    return jsonify(edge=True, accounts=False, signed_in=False, level=2, paywall=False, can_share=True,
+                   full_allowed=True, full_on=_unredacted(), full_scope="region")
+
+
+@bp.route("/api/account/full", methods=["POST"])
+def edge_full():
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    st = dict(_settings(), unredacted=on)
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps(st))
+    _settings_cache[:] = [0.0, {}]
+    _proxy_cache.clear()
+    current_app.logger.info("edge: unredacted transcripts %s", "on" if on else "off")
+    return jsonify(ok=True, on=on)
 
 
 def _hub_json(path: str, ttl: int = 600, **params):
@@ -198,6 +244,9 @@ def proxy(sub: str = ""):
     if not HUB:
         abort(503)
     headers = {"Accept": request.headers.get("Accept", "*/*"), **_AUTH}
+    full = _unredacted() and bool(_AUTH)
+    if full:
+        headers["X-Jafo-Full"] = "1"
     if request.referrer:
         headers["Referer"] = request.referrer
     if request.content_type:
@@ -206,7 +255,7 @@ def proxy(sub: str = ""):
     # round-trip per few seconds, not one per browser poll.
     ck = None
     if request.method == "GET" and request.path.startswith("/api/live/"):
-        ck = (request.full_path, "/wall/" in (request.referrer or ""), "sensitive=show" in (request.referrer or ""))
+        ck = (request.full_path, "/wall/" in (request.referrer or ""), "sensitive=show" in (request.referrer or ""), full)
         hit = _proxy_cache.get(ck)
         if hit and time.time() - hit[0] < PROXY_TTL:
             return Response(hit[1], status=hit[2], headers=hit[3])

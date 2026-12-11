@@ -142,6 +142,10 @@ transcripts as spoken (masked words restored from `redact_json`), and a thin red
 top of every page while it is on. Never on walls, share cards or anything cached. Every unredacted API request is logged
 (`journalctl -u jafo-web | grep "full view"`); grants/revocations are in `user_admin_log`.
 
+Station owners get the switch too, but only for their own region (while their station reports). On jafo.local
+there are no accounts: the station operator's switch is in the Briefing menu (Station section) and the hub
+returns unredacted text to that station's token only for its own region.
+
 ## Upgrade / downgrade (subscribers, on /account)
 
 Plan tiles Free / Plus / Pro with Upgrade / Downgrade buttons (`POST /api/billing/change {plan}`): Plus <-> Pro

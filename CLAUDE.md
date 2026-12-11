@@ -418,6 +418,15 @@ Gotchas:
   (off: the first clip of a batch sometimes came back garbled). The hub's news upgrade marks empty results done
   (it used to re-send them forever, ~2,900 requests/day).
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
+- **jafo.local has no accounts.** The edge never shows sign-in, plans or upsells (templates key them off `plan`,
+  which the edge doesn't pass). Its operator's **redacted/unredacted switch** is in the Briefing menu ("Station"):
+  `live_edge.py` stores it in `DATA_DIR/config/edge_settings.json`, answers `/api/me` + `/api/account/full`
+  locally, and adds `X-Jafo-Full: 1` to its node-token proxy requests; the hub honours that only for the
+  station's own region (`billing._node_full_scope`). Station owners on jafo.live get the same, scoped to their
+  region (`billing.full_scope`). **Keeping the Pi in sync:** everything under pi/services, pi/web (except the
+  diverged `app.py`), scripts, pi/systemd and config should match the repo; hub-only files (billing, home,
+  regionhost, ops, live, push, sharecard, social_*, radar_cache, account/pricing templates...) are simply absent on
+  the Pi. Compare with md5sum before copying; back up to `~/jafo-data/backup-*` first.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from
   `pi/web/geoip.py` using the DB-IP City Lite mmdb at `DATA_DIR/geo/` (hub only,

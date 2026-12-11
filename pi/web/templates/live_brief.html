@@ -97,7 +97,8 @@
     <button type="button" data-open="about"><svg viewBox="0 0 24 24" class="ico sm"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>How this works</button>
     <button type="button" data-install-app><svg viewBox="0 0 24 24" class="ico sm"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5M10.5 18.5h3"/></svg>Install the app</button>
     <button type="button" data-open="report"><svg viewBox="0 0 24 24" class="ico sm"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Report a problem</button>
-    {% if plan is defined and plan and plan.full_allowed %}
+    {% if (plan is defined and plan and plan.full_allowed) or edge %}
+    {% if edge %}<div class="menu-sec">Station</div>{% endif %}
     <button type="button" data-fullsw hidden><svg viewBox="0 0 24 24" class="ico sm"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-fullsw-l>All content</span></button>
     {% endif %}
     {% if plan is defined and plan and plan.role %}

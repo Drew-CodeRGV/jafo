@@ -71,10 +71,11 @@ def _region(conn, slug: str | None):
     return dict(r) if r else {"id": None, "slug": None, "name": "jafo"}
 
 
-def _full() -> bool:
-    """All-content (unredacted) view for this request; never for wall pages."""
+def _full(region_id=None) -> bool:
+    """All-content (unredacted) view for this request and this region (station owners and jafo.local
+    stations only see their own area); never for wall pages."""
     try:
-        return not _wall() and "/wall/" not in (request.referrer or "") and B.full_view()
+        return not _wall() and "/wall/" not in (request.referrer or "") and B.full_view(region_id=region_id)
     except Exception:
         return False
 
@@ -467,7 +468,7 @@ _PULSE_CACHE: dict[str, tuple[float, dict]] = {}
 
 @bp.route("/api/live/pulse")
 def api_pulse():
-    key = (request.args.get("region") or "") + ("|soft" if _wall() else "|full") + ("|unredacted" if _full() else "")
+    key = (request.args.get("region") or "") + ("|soft" if _wall() else "|full")
     hit = _PULSE_CACHE.get(key)
     if hit and time.time() - hit[0] < 10:
         return jsonify(hit[1])
@@ -816,7 +817,7 @@ def api_incident(iid: int):
     d["vehicles"] = _jl(inc["vehicles_json"])
     calls = conn.execute(f"SELECT {CALL_COLS} FROM calls c WHERE c.incident_id = ? ORDER BY c.start_time",
                          (iid,)).fetchall()
-    full = _full()
+    full = _full(inc["region_id"])
     d["timeline"] = [_call_public(c, owner, full=full) for c in calls]
     if full:
         d["unredacted"] = True
@@ -968,7 +969,7 @@ def api_unit(uid: int):
     calls = []
     if call_ids:
         q = ",".join("?" * len(call_ids[-200:]))
-        calls = [_call_public(c, owner, full=_full()) for c in conn.execute(
+        calls = [_call_public(c, owner, full=_full(u["region_id"] if "region_id" in u.keys() else None)) for c in conn.execute(
             f"SELECT {CALL_COLS} FROM calls c WHERE c.id IN ({q}) ORDER BY c.start_time", call_ids[-200:])]
     inc = None
     if u["incident_id"]:
@@ -1016,7 +1017,7 @@ def api_radio():
                         args + [limit]).fetchall()
     wall = _wall()
     items = []
-    full_view = _full()
+    full_view = _full(r.get("id"))
     for c in rows:
         d = _call_public(c, owner, {"id": c["incident_id"], "title": c["inc_title"], "kind": c["inc_kind"]}
                          if c["incident_id"] else None, full=full_view)
