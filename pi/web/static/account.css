@@ -83,3 +83,7 @@ dl.kv dd { margin: 0; font-weight: 600; }
 .tier .btn { min-height: 42px; font-size: 15px; padding: 8px 12px; }
 .tcur { text-align: center; font-weight: 700; color: var(--ok); padding: 9px 0; }
 .tcur.dim { color: var(--ink-3); font-weight: 600; }
+.seats { display: grid; gap: 8px; }
+.seat { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seat input { flex: 1 1 200px; width: auto; min-height: 42px; }
+.seat .btn { min-height: 42px; padding: 8px 14px; font-size: 15px; }

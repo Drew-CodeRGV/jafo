@@ -56,8 +56,8 @@
     bg.innerHTML = `<div class="jpw" role="dialog" aria-modal="true" aria-labelledby="jpw-h">
       <h2 id="jpw-h">Get ${name}</h2>
       <p>${COPY[what] || COPY[need === "pro" ? "pro" : "more"]}</p>
-      <div class="jpw-price">${need === "pro" ? "$11" : "$5"} a month${plan.trial_available ? " · 7 days free" : ""} · cancel any time</div>
-      <a class="jpw-go" href="/pricing?need=${need}&next=${encodeURIComponent(next)}">See ${name}</a>
+      <div class="jpw-price">${need === "pro" ? "$12" : "$6"} a month${plan.trial_available ? " · 7 days free" : ""} · cancel any time</div>
+      <a class="jpw-go" href="/pricing?need=${need}&region=${encodeURIComponent(window.JAFO_LIVE?.region || "")}&next=${encodeURIComponent(next)}">See ${name}</a>
       <button type="button" class="jpw-no">Not now</button>
       ${plan.signed_in ? "" : `<a class="jpw-in" href="/account/login?next=${encodeURIComponent(next)}">Already subscribed? Sign in</a>`}</div>`;
     document.body.appendChild(bg);

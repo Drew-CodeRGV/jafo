@@ -46,7 +46,7 @@
     <section class="plan hl" aria-labelledby="p-plus">
       <span class="tag">Most popular</span>
       <h2 id="p-plus">Plus</h2>
-      <div class="price">$5<small> / month</small></div>
+      <div class="price">$6<small> / month</small></div>
       <p class="for">Everything happening around you, and what it sounded like.</p>
       <ul>
         <li>Everything in Free</li>
@@ -63,7 +63,7 @@
 
     <section class="plan" aria-labelledby="p-pro">
       <h2 id="p-pro">Pro</h2>
-      <div class="price">$11<small> / month</small></div>
+      <div class="price">$12<small> / month</small></div>
       <p class="for">For newsrooms, scanner fans and the office TV.</p>
       <ul>
         <li>Everything in Plus</li>
@@ -86,11 +86,15 @@
 (() => {
   const signedIn = {{ me.signed_in | tojson }};
   const err = document.getElementById("err");
+  // which local service they're subscribing to (its station owners share the subscription)
+  const qs = new URLSearchParams(location.search);
+  const region = qs.get("region") || ((qs.get("next") || "").match(/\/live\/([\w-]+)/) || [])[1]
+    || ((document.referrer || "").match(/\/live\/([\w-]+)/) || [])[1] || ((document.referrer || "").match(/^https:\/\/([\w-]+)\.jafo\.live\//) || [])[1] || null;
   document.querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", async () => {
     if (!signedIn) { location.href = "/account/login?next=" + encodeURIComponent("/pricing?plan=" + b.dataset.plan); return; }
     b.disabled = true; const label = b.textContent; b.textContent = "Opening checkout…";
     try {
-      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: b.dataset.plan }) });
+      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: b.dataset.plan, region }) });
       const d = await r.json().catch(() => ({}));
       if (d.url) { location.href = d.url; return; }
       if (d.login) { location.href = d.login; return; }

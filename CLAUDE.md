@@ -394,9 +394,12 @@ Gotchas:
   `JAFO_ACCESS`; `billing._load_access()` refreshes the module globals each request. **Sharing is Pro-only** (`billing.can_share`,
   subscriber level, any mode): `sharecard._need_pro_to_share()` on share.json and on rendering a new card; the hub's
   social_post.py is exempt as a direct 127.0.0.1 call without proxy headers. All-content indicator = thin red line at
-  the top (`static/fullview.js`).
-  Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
-  (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
+  the top (`static/fullview.js`). **Station owners** (node `owner_email`, node active + seen within 30 days): 1 Pro + 2 Plus
+  memberships (`station_seats`, assigned on /account, counted in `tier()`), and 50% of local subscriptions
+  (`revenue_share` from `invoice.paid`, region = `users.region_slug`); /admin → Station owners = payouts. Prices: Plus $6,
+  Pro $12 (`scripts/stripe_setup.py` replaces a price whose amount changed).
+  Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $6/mo
+  (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $12/mo (Console + walls).
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.
   Gates: `B.page_gate(n)` on pages (redirect to /pricing), `B.need(n)` on APIs (402 JSON), `/api/live/incidents`
   filters free viewers and returns `locked`; `/audio/*` needs Plus. Sign-in: Google reuses the admin OAuth client

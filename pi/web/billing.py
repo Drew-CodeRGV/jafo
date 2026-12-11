@@ -1,7 +1,7 @@
 """
 Subscriber accounts, plans and Stripe billing (hub only).
 
-Plans (levels):  free 0 · plus 1 ($5/mo: every incident, audio, maps) · pro 2 ($11/mo: Console + walls)
+Plans (levels):  free 0 · plus 1 ($6/mo: every incident, audio, maps) · pro 2 ($12/mo: Console + walls)
 Free viewers get the Briefing limited to newsworthy stories (newsworthy.py), no audio,
 no map. Push alerts stay free.
 
@@ -234,6 +234,8 @@ def tier(u: dict | None) -> int:
         lv = max(lv, PLANS.get(u.get("plan") or "free", 0))
     if u.get("apple_status") == "active" and (u.get("apple_expires") or 0) + GRACE > now:
         lv = max(lv, PLANS.get(u.get("apple_plan") or "free", 0))
+    if lv < 2 and u.get("email_verified"):
+        lv = max(lv, seat_level(u["email"])[0])     # a station owner gave them a membership
     return lv
 
 
@@ -352,6 +354,8 @@ def tier_source(u: dict | None) -> str:
         return "App Store subscription"
     if u.get("status") in LIVE_STATUS and (u.get("period_end") or 0) + GRACE > now and u.get("plan") != "free":
         return {"trialing": "Free trial", "past_due": "Payment problem"}.get(u.get("status"), "Subscription")
+    if u.get("email_verified") and seat_level(u["email"])[0] >= max(PLANS.get(u.get("comp_plan") or "free", 0), 1):
+        return f"Station membership · {seat_level(u['email'])[1]}"
     if u.get("comp_plan") in PLANS and (not u.get("comp_until") or u["comp_until"] > now):
         return "Given by JAFO" + (" until " + time.strftime("%b %-d, %Y", time.localtime(u["comp_until"]))
                                   if u.get("comp_until") else "")
@@ -425,7 +429,8 @@ def me() -> dict:
             "tier_source": tier_source(u), "cancel_at": (u or {}).get("cancel_at"),
             "sub_plan": (u or {}).get("plan") if (u or {}).get("status") in LIVE_STATUS else None,
             "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"]),
-            "full_allowed": full_allowed(u), "full_on": full_view(), "can_share": can_share()}
+            "full_allowed": full_allowed(u), "full_on": full_view(), "can_share": can_share(),
+            "stations": my_stations(u) if request.path in ("/account", "/api/me") else []}
 
 
 # ----------------------------------------------------------------------------- sign-in
@@ -763,6 +768,10 @@ def checkout():
                 sub = cli.v1.subscriptions.update(u["sub_id"], params=params)
                 _sync(conn, sub)
             return jsonify(ok=True, url="/account?welcome=1")
+        region = _region_for_request()
+        if region:
+            conn.execute("UPDATE users SET region_slug = COALESCE(region_slug, ?) WHERE id = ?", (region, u["id"]))
+            conn.commit()
         cust = _customer(cli, conn, u)
         params = {
             "mode": "subscription", "customer": cust, "client_reference_id": str(u["id"]),
@@ -770,7 +779,7 @@ def checkout():
             "allow_promotion_codes": True,
             "success_url": f"{F.PUBLIC_URL}/account?welcome=1",
             "cancel_url": f"{F.PUBLIC_URL}/pricing",
-            "subscription_data": {"metadata": {"jafo_user_id": str(u["id"])}},
+            "subscription_data": {"metadata": {"jafo_user_id": str(u["id"]), "jafo_region": region or ""}},
         }
         if TRIAL_DAYS and not u.get("trial_used"):
             params["subscription_data"]["trial_period_days"] = TRIAL_DAYS
@@ -872,6 +881,25 @@ def webhook():
             _sync(conn, cli.v1.subscriptions.retrieve(sub if isinstance(sub, str) else sub["id"]))
         elif ev.type.startswith("customer.subscription."):
             _sync(conn, obj)
+        elif ev.type == "invoice.paid":
+            conn.close()
+            conn = _perk_db()
+            _credit_invoice(conn, obj)               # station owners' share of local subscriptions
+        elif ev.type == "charge.refunded":
+            inv_id = obj.get("invoice")
+            if isinstance(inv_id, dict):
+                inv_id = inv_id.get("id")
+            if not inv_id and obj.get("payment_intent"):
+                try:   # newer API versions link charges to invoices through invoice_payments
+                    pi = obj["payment_intent"] if isinstance(obj["payment_intent"], str) else obj["payment_intent"]["id"]
+                    ips = cli.v1.invoice_payments.list(params={"payment": {"type": "payment_intent", "payment_intent": pi}})
+                    inv_id = ips.data[0]["invoice"] if ips.data else None
+                except Exception as e:
+                    A.app.logger.warning("stripe refund: no invoice for %s: %s", obj.get("id"), e)
+            conn.close()
+            conn = _perk_db()
+            _reverse_invoice(conn, inv_id if isinstance(inv_id, str) else None,
+                             int(obj.get("amount_refunded") or 0), int(obj.get("amount") or 0))
     finally:
         conn.close()
     A.app.logger.info("stripe event %s %s", ev.type, ev.id)
@@ -1280,3 +1308,225 @@ def admin_access():
                    login_required=LOGIN_REQUIRED, signin_level=SIGNIN_LEVEL)
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+# ----------------------------------------------------------------------------- station owner perks
+# Someone who runs a JAFO station (a jafo.local Pi) and gets it approved onto jafo.live gets
+# STATION_SEATS memberships to hand out: 1 Pro (starts on themselves) + 2 Plus. They hold while
+# the station is active and has reported in the last STATION_FRESH_DAYS (real hardware, not
+# just a form). Owners assign them on /account; they count in tier() like any other plan.
+STATION_SEATS = ("pro", "plus", "plus")
+STATION_FRESH_DAYS = int(os.environ.get("JAFO_STATION_FRESH_DAYS", "30"))
+REV_SHARE = float(os.environ.get("JAFO_STATION_REV_SHARE", "0.5"))   # of each local subscription payment (Drew: 50%)
+_perk_schema = False
+
+
+def _perk_db():
+    global _perk_schema
+    conn = _db()
+    if not _perk_schema:
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS station_seats (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, node_id INTEGER NOT NULL, plan TEXT NOT NULL,
+            email TEXT, assigned_at INTEGER, assigned_by TEXT);
+        CREATE INDEX IF NOT EXISTS idx_station_seats_email ON station_seats(email);
+        CREATE INDEX IF NOT EXISTS idx_station_seats_node ON station_seats(node_id);
+        CREATE TABLE IF NOT EXISTS revenue_share (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, source TEXT, ref TEXT,
+            user_id INTEGER, subscriber TEXT, region_slug TEXT, node_id INTEGER, owner_email TEXT,
+            gross_cents INTEGER, share_cents INTEGER, currency TEXT,
+            status TEXT DEFAULT 'owed', paid_at INTEGER, paid_by TEXT, note TEXT,
+            UNIQUE(source, ref, node_id));
+        CREATE INDEX IF NOT EXISTS idx_revenue_share_owner ON revenue_share(owner_email, status);
+        """)
+        have = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+        if "region_slug" not in have:
+            conn.execute("ALTER TABLE users ADD COLUMN region_slug TEXT")
+        have = {r[1] for r in conn.execute("PRAGMA table_info(station_requests)")}
+        if have and "source" not in have:
+            conn.execute("ALTER TABLE station_requests ADD COLUMN source TEXT")
+        conn.commit()
+        _perk_schema = True
+    return conn
+
+
+def _live_nodes_sql() -> str:
+    return (f"n.status = 'active' AND n.owner_email IS NOT NULL AND n.owner_email != '' "
+            f"AND n.last_seen_at > strftime('%s','now') - {STATION_FRESH_DAYS * 86400}")
+
+
+def _ensure_seats(conn, node_id: int, owner_email: str) -> None:
+    if conn.execute("SELECT 1 FROM station_seats WHERE node_id = ? LIMIT 1", (node_id,)).fetchone():
+        return
+    now = int(time.time())
+    for plan in STATION_SEATS:
+        conn.execute("INSERT INTO station_seats (node_id, plan, email, assigned_at, assigned_by) VALUES (?, ?, ?, ?, ?)",
+                     (node_id, plan, owner_email.lower() if plan == "pro" else None, now if plan == "pro" else None,
+                      "station"))
+    conn.commit()
+
+
+def seat_level(email: str | None) -> tuple[int, str]:
+    """(level, station name) from a station-owner seat held by this email, if the station is live."""
+    if not email:
+        return 0, ""
+    key = "jafo_seat_" + email
+    if key in g:
+        return g.get(key)
+    conn = _perk_db()
+    try:
+        for n in conn.execute(f"""SELECT n.id FROM nodes n WHERE LOWER(n.owner_email) = ? AND {_live_nodes_sql()}
+                                  AND NOT EXISTS (SELECT 1 FROM station_seats s WHERE s.node_id = n.id)""",
+                              (email.lower(),)).fetchall():
+            _ensure_seats(conn, n["id"], email)      # a newly live station: its owner starts on the Pro seat
+        r = conn.execute(f"""SELECT MAX(CASE s.plan WHEN 'pro' THEN 2 WHEN 'plus' THEN 1 ELSE 0 END) lv,
+                                    MIN(n.display_name) name
+                             FROM station_seats s JOIN nodes n ON n.id = s.node_id
+                             WHERE s.email = ? AND {_live_nodes_sql()}""", (email.lower(),)).fetchone()
+    finally:
+        conn.close()
+    out = (int(r["lv"] or 0), r["name"] or "") if r else (0, "")
+    setattr(g, key, out)
+    return out
+
+
+def my_stations(u: dict | None) -> list[dict]:
+    """Stations this (verified) user owns, with their seats and earnings."""
+    if not u or not u.get("email_verified"):
+        return []
+    conn = _perk_db()
+    try:
+        nodes = [dict(r) for r in conn.execute(
+            f"""SELECT n.id, n.display_name, n.status, n.last_seen_at, r.slug region_slug, r.name region_name,
+                       ({_live_nodes_sql()}) live
+                FROM nodes n LEFT JOIN regions r ON r.id = n.region_id WHERE LOWER(n.owner_email) = ?""",
+            (u["email"].lower(),))]
+        for n in nodes:
+            if n["live"]:
+                _ensure_seats(conn, n["id"], u["email"])
+            n["seats"] = [dict(s) for s in conn.execute(
+                "SELECT id, plan, email, assigned_at FROM station_seats WHERE node_id = ? "
+                "ORDER BY plan = 'plus', id", (n["id"],))]
+            e = conn.execute("""SELECT COALESCE(SUM(CASE WHEN status = 'owed' THEN share_cents END), 0) owed,
+                                       COALESCE(SUM(CASE WHEN status = 'paid' THEN share_cents END), 0) paid,
+                                       COALESCE(SUM(CASE WHEN status != 'reversed' AND at > strftime('%s','now','start of month')
+                                                    THEN share_cents END), 0) month,
+                                       COUNT(DISTINCT CASE WHEN status != 'reversed' THEN user_id END) subscribers
+                                FROM revenue_share WHERE node_id = ?""", (n["id"],)).fetchone()
+            n["earnings"] = dict(e)
+        return nodes
+    finally:
+        conn.close()
+
+
+@bp.route("/api/account/seats", methods=["POST"])
+def account_seat():
+    """A station owner gives one of their seats to an email (or frees it with email='')."""
+    u = current_user()
+    if not u or not u.get("email_verified"):
+        return jsonify(error="Sign in with Google (or a sign-in link) to manage your station."), 401
+    d = request.get_json(silent=True) or {}
+    email = str(d.get("email") or "").strip().lower()
+    if email and not F.EMAIL_RE.match(email):
+        return jsonify(error="That doesn't look like an email address."), 400
+    conn = _perk_db()
+    try:
+        s = conn.execute("""SELECT s.*, n.owner_email FROM station_seats s JOIN nodes n ON n.id = s.node_id
+                            WHERE s.id = ?""", (int(d.get("seat") or 0),)).fetchone()
+        if not s or (s["owner_email"] or "").lower() != u["email"].lower():
+            return jsonify(error="That isn't one of your station's memberships."), 403
+        if email and conn.execute("SELECT 1 FROM station_seats WHERE node_id = ? AND email = ? AND id != ?",
+                                  (s["node_id"], email, s["id"])).fetchone():
+            return jsonify(error="That person already has one of your memberships."), 409
+        conn.execute("UPDATE station_seats SET email = ?, assigned_at = ?, assigned_by = ? WHERE id = ?",
+                     (email or None, int(time.time()) if email else None, u["email"], s["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    A.app.logger.info("station seat %s %s -> %s by %s", s["id"], s["plan"], email or "(free)", u["email"])
+    return jsonify(ok=True)
+
+
+# ----------------------------------------------------------------------------- revenue share (50%)
+# A subscriber's region is where they subscribed from (users.region_slug, set at checkout from the
+# region subdomain / page they came from). Every paid Stripe invoice credits REV_SHARE of the amount
+# paid to the owners of that region's live stations (split evenly; JAFO owners excluded), as rows
+# in revenue_share (status owed -> paid when an admin records the payout; refunds reverse them).
+
+def _region_for_request() -> str | None:
+    slug = RH.host_region(request.host)
+    if slug:
+        return slug
+    d = request.get_json(silent=True) or {}
+    for cand in (d.get("region"), request.args.get("region")):
+        if cand and re.fullmatch(r"[\w-]{1,40}", str(cand)):
+            return str(cand)
+    m = re.search(r"/live/([\w-]+)", request.referrer or "") or \
+        re.match(r"https://([\w-]+)\." + re.escape(RH.DOMAIN or "x") + "/", request.referrer or "")
+    return m.group(1) if m else None
+
+
+def _credit_invoice(conn, inv) -> None:
+    amount = int(inv.get("amount_paid") or 0)
+    if amount <= 0:
+        return
+    cust = inv.get("customer")
+    cust = cust if isinstance(cust, str) else (cust or {}).get("id")
+    u = conn.execute("SELECT id, email, region_slug FROM users WHERE stripe_customer_id = ?", (cust,)).fetchone()
+    region = (u["region_slug"] if u else None) or ((inv.get("subscription_details") or {}).get("metadata") or {}).get("jafo_region")
+    if not u or not region:
+        return
+    owners = conn.execute(f"""SELECT n.id, LOWER(n.owner_email) owner FROM nodes n JOIN regions r ON r.id = n.region_id
+                              WHERE r.slug = ? AND {_live_nodes_sql()}""", (region,)).fetchall()
+    owners = [o for o in owners if o["owner"] not in F.OWNERS and o["owner"] != u["email"]]
+    if not owners:
+        return
+    share = int(round(amount * REV_SHARE / len(owners)))
+    for o in owners:
+        conn.execute("""INSERT OR IGNORE INTO revenue_share (at, source, ref, user_id, subscriber, region_slug, node_id,
+                        owner_email, gross_cents, share_cents, currency) VALUES (?, 'stripe', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (int(inv.get("created") or time.time()), inv["id"], u["id"], u["email"], region, o["id"], o["owner"],
+                      amount, share, (inv.get("currency") or "usd").lower()))
+    conn.commit()
+
+
+def _reverse_invoice(conn, invoice_id: str, refunded: int, paid: int) -> None:
+    if not invoice_id or paid <= 0:
+        return
+    if refunded >= paid:
+        conn.execute("UPDATE revenue_share SET status = 'reversed', note = 'refunded' "
+                     "WHERE source = 'stripe' AND ref = ? AND status = 'owed'", (invoice_id,))
+    else:   # partial refund: shrink what's still owed
+        conn.execute("UPDATE revenue_share SET share_cents = CAST(share_cents * ? AS INTEGER), note = 'partly refunded' "
+                     "WHERE source = 'stripe' AND ref = ? AND status = 'owed'", (1 - refunded / paid, invoice_id))
+    conn.commit()
+
+
+@bp.route("/api/admin/payouts", methods=["GET", "POST"])
+def admin_payouts():
+    who = _admin()
+    conn = _perk_db()
+    try:
+        if request.method == "POST":
+            if who not in F.OWNERS:
+                return jsonify(error="Only an owner can record payouts."), 403
+            owner = str((request.get_json(silent=True) or {}).get("owner") or "").lower()
+            n = conn.execute("UPDATE revenue_share SET status = 'paid', paid_at = ?, paid_by = ? "
+                             "WHERE owner_email = ? AND status = 'owed'", (int(time.time()), who, owner)).rowcount
+            conn.commit()
+            A.app.logger.info("payout recorded %s rows for %s by %s", n, owner, who)
+        rows = [dict(r) for r in conn.execute("""
+            SELECT owner_email, COUNT(DISTINCT user_id) subscribers,
+                   SUM(CASE WHEN status = 'owed' THEN share_cents ELSE 0 END) owed,
+                   SUM(CASE WHEN status = 'paid' THEN share_cents ELSE 0 END) paid,
+                   MAX(paid_at) last_paid, GROUP_CONCAT(DISTINCT region_slug) regions
+            FROM revenue_share WHERE status != 'reversed' GROUP BY owner_email ORDER BY owed DESC""")]
+        stations = [dict(r) for r in conn.execute(f"""
+            SELECT n.id, n.display_name, LOWER(n.owner_email) owner, r.slug region, n.last_seen_at, ({_live_nodes_sql()}) live,
+                   (SELECT COUNT(*) FROM station_seats s WHERE s.node_id = n.id AND s.email IS NOT NULL) seats_used,
+                   (SELECT COUNT(*) FROM station_seats s WHERE s.node_id = n.id) seats
+            FROM nodes n LEFT JOIN regions r ON r.id = n.region_id WHERE n.owner_email IS NOT NULL ORDER BY n.id""")]
+    finally:
+        conn.close()
+    return jsonify(owners=rows, stations=stations, share=REV_SHARE, fresh_days=STATION_FRESH_DAYS,
+                   can_pay=who in F.OWNERS)

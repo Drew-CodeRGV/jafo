@@ -87,6 +87,7 @@ textarea { min-height: 110px; resize: vertical; }
 .msg.err { background: color-mix(in srgb, var(--no) 12%, transparent); color: var(--no); }
 .done { text-align: center; padding: 18px 6px; }
 .done h2 { margin-top: 0; }
+.perk { background: var(--soft, #eef2fb); border-radius: 14px; padding: 12px 16px; margin: 0 0 18px; }
 </style>
 </head>
 <body>
@@ -98,6 +99,7 @@ textarea { min-height: 110px; resize: vertical; }
 
   <h1>Add your station to jafo.live</h1>
   <p class="lede">Built a JAFO station anywhere in the US? Tell us about it and we'll send you a node token. Your town then gets its own live Briefing, map and alerts, fed by your station.</p>
+  <p class="perk" id="perk"><b>Station owners get:</b> one free JAFO Pro and two free JAFO Plus memberships to give to anyone, plus half (50%) of every subscription from your area, for as long as your station is on the air.</p>
 
   <section id="form-card">
     <form id="join" novalidate>
@@ -158,6 +160,7 @@ textarea { min-height: 110px; resize: vertical; }
     if (!f.agree.checked) return fail("Please confirm the box about public radio.");
     const btn = document.getElementById("send"); btn.disabled = true; btn.textContent = "Sending…";
     const body = Object.fromEntries(new FormData(f)); delete body.agree;
+    if (new URLSearchParams(location.search).get("from") === "jafo.local") body.source = "jafo.local";
     if (coords) Object.assign(body, coords);
     try {
       const r = await fetch("/api/live/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

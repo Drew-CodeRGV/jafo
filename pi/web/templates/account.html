@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
 <script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/static/account.css?v=3">
+<link rel="stylesheet" href="/static/account.css?v=4">
 </head>
 <body>
 <main class="wrap narrow">
@@ -41,6 +41,34 @@
     {% if me.mode == "login" and me.tier < 2 %}<p class="note" style="margin:14px 0 0">Right now a free account opens everything on JAFO Live.</p>{% endif %}
   </div>
 
+  {% for st in me.stations %}
+  <div class="card">
+    <div class="who"><div><h2>Your station</h2><p class="sub">{{ st.display_name }}{% if st.region_name %} · {{ st.region_name }}{% endif %}</p></div>
+      {% if st.live %}<span class="lvl lvl-1">On the air</span>{% else %}<span class="lvl">Off the air</span>{% endif %}</div>
+    {% if not st.live %}<p class="note" style="margin:0 0 12px">Your memberships and revenue share switch on while your station is reporting to jafo.live (it last checked in {% if st.last_seen_at %}<span data-ts="{{ st.last_seen_at }}"></span>{% else %}never{% endif %}).</p>{% endif %}
+    <dl class="kv">
+      <dt>This month</dt><dd>${{ "%.2f"|format((st.earnings.month or 0) / 100) }}</dd>
+      <dt>Owed to you</dt><dd>${{ "%.2f"|format((st.earnings.owed or 0) / 100) }}</dd>
+      <dt>Paid so far</dt><dd>${{ "%.2f"|format((st.earnings.paid or 0) / 100) }}</dd>
+      <dt>Local subscribers</dt><dd>{{ st.earnings.subscribers or 0 }}</dd>
+    </dl>
+    <p class="sub" style="margin:10px 0 0">You get half of every subscription paid by people in your area while your station is on the air.</p>
+    {% if st.seats %}
+    <h3 style="margin:18px 0 6px;font:750 17px var(--f-display)">Memberships to give away</h3>
+    <div class="seats">
+      {% for seat in st.seats %}
+      <form class="seat" data-seat="{{ seat.id }}">
+        <span class="lvl lvl-{{ 2 if seat.plan == 'pro' else 1 }}">{{ seat.plan|capitalize }}</span>
+        <input type="email" name="email" value="{{ seat.email or '' }}" placeholder="their email" aria-label="{{ seat.plan|capitalize }} membership: email">
+        <button class="btn" style="width:auto">{{ "Change" if seat.email else "Give" }}</button>
+        {% if seat.email %}<button type="button" class="btn" style="width:auto" data-free>Remove</button>{% endif %}
+      </form>
+      {% endfor %}
+    </div>
+    <p class="fine" style="margin:8px 0 0">They sign in to jafo.live with that email (Google or a password) and the plan is on their account. Free for as long as your station is on the air.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
   {% if me.full_allowed %}
   <div class="card" style="border-left:5px solid var(--no)">
     <h2>All content</h2>
@@ -55,7 +83,7 @@
     {% elif me.billed_by == "apple" %}<p class="sub" style="margin:0 0 12px">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
     {% elif not me.billing_ready %}<p class="sub" style="margin:0 0 12px">Paid plans open soon. You'll be able to upgrade or downgrade here any time.</p>{% endif %}
     <div class="tiers">
-      {% for lv, key, name, price, what in [(0, "free", "Free", "$0", "Big stories and alerts"), (1, "plus", "Plus", "$5/mo", "Audio, the map, every incident"), (2, "pro", "Pro", "$11/mo", "Everything, plus Console, walls and sharing")] %}
+      {% for lv, key, name, price, what in [(0, "free", "Free", "$0", "Big stories and alerts"), (1, "plus", "Plus", "$6/mo", "Audio, the map, every incident"), (2, "pro", "Pro", "$12/mo", "Everything, plus Console, walls and sharing")] %}
       {% set cur = (me.tier == lv) %}
       <div class="tier{% if cur %} cur{% endif %}">
         <div class="tn">{{ name }}</div><div class="tp">{{ price }}</div><div class="tw">{{ what }}</div>
@@ -90,6 +118,15 @@
       fail(d.message); b.disabled = false;
     } catch (e) { fail(); b.disabled = false; }
   }));
+  document.querySelectorAll("form[data-seat]").forEach((f) => {
+    const send = async (email) => {
+      const r = await fetch("/api/account/seats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seat: +f.dataset.seat, email }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) location.reload(); else fail(d.error);
+    };
+    f.addEventListener("submit", (e) => { e.preventDefault(); send(f.email.value.trim()); });
+    f.querySelector("[data-free]")?.addEventListener("click", () => send(""));
+  });
   const fb = document.getElementById("fullbtn");
   if (fb) fb.addEventListener("click", async () => {
     fb.disabled = true;

@@ -17,7 +17,7 @@ Admin: the **Users** tab at `jafo.live/admin#users` (code in `billing.py`, UI in
 
 ## Plans
 
-| | Free | Plus $5/mo | Pro $11/mo |
+| | Free | Plus $6/mo | Pro $12/mo |
 |---|---|---|---|
 | Big stories (newsworthy.py, ~9% of incidents) | ✓ | ✓ | ✓ |
 | Push alerts, weather | ✓ | ✓ | ✓ |
@@ -67,7 +67,7 @@ Always Pro: owners (`JAFO_ADMIN_EMAILS`), admins, the edge (jafo.local sends its
 5. **Apple subscriptions (optional, longer).** Needs: an Apple Developer account ($99/yr), an iOS app
    (realistically a native shell around jafo.live with push + StoreKit; a bare website wrapper risks rejection
    under App Review guideline 4.2), and in App Store Connect a subscription group with
-   `live.jafo.plus.monthly` ($4.99) and `live.jafo.pro.monthly` ($10.99), Server Notifications V2 URL
+   `live.jafo.plus.monthly` ($5.99) and `live.jafo.pro.monthly` ($11.99), Server Notifications V2 URL
    `https://jafo.live/api/billing/apple/notifications`. Then set `JAFO_APPLE_BUNDLE_ID`, `JAFO_APPLE_APP_ID`,
    `JAFO_APPLE_ENV=Production`. Apple keeps 15% (Small Business Program) to 30%. US apps may also link out to
    web checkout instead of using in-app purchase; check current App Review rules before choosing.
@@ -97,6 +97,26 @@ Any admin can:
 * see sign-in method, email verified, Stripe/App Store state (link to the Stripe customer), and the admin history
 Every action is in `user_admin_log` and the jafo-web journal (`user admin <who> <action> <email>`).
 Sessions carry `users.session_ver`; bumping it (sign out everywhere, turn off, new password) ends old cookies.
+
+## Station owners: memberships + 50% revenue share
+
+Anyone running a JAFO station (a jafo.local Pi) gets, once their request is approved and the station is reporting
+(active, checked in within `JAFO_STATION_FRESH_DAYS`, 30):
+* **1 Pro + 2 Plus memberships** (`station_seats`; the Pro one starts on the owner). They hand them out on /account
+  ("Memberships to give away"); the person signs in with that email and the plan shows up (`billing.tier` via
+  `seat_level`). Off when the station goes quiet; back when it reports again.
+* **50% of every subscription from their region** (`JAFO_STATION_REV_SHARE`, 0.5). The subscriber's region is
+  where they subscribed from (`users.region_slug`, set at checkout from the region subdomain / `?region=` /
+  the page they came from; also on the Stripe subscription metadata `jafo_region`). Each paid invoice
+  (`invoice.paid` webhook) adds `revenue_share` rows: half the amount paid, split evenly among that region's live
+  stations; JAFO owners and self-subscriptions excluded. Refunds (`charge.refunded`) reverse or shrink what's
+  still owed. Owners see this month / owed / paid on /account.
+* **Payouts**: /admin → Station owners shows memberships per station and what's owed per owner; send the money
+  yourself (PayPal, Zelle, check) and click "Mark paid" (owner only). Stripe Connect could automate this later.
+* Requests sent from a station (jafo.local's `/join` redirects to `jafo.live/join?from=jafo.local`) carry a
+  "from a jafo.local station" badge; the perks still only start when the approved station actually reports.
+* Apple (App Store) subscriptions don't feed the revenue share yet.
+* `scripts/stripe_setup.py` subscribes the webhook to `invoice.paid` and `charge.refunded` too (re-run it).
 
 ## Sharing is Pro-only
 

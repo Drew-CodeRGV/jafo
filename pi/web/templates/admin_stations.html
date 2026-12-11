@@ -142,11 +142,13 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     <button role="tab" data-t="requests" aria-selected="true">Requests <span class="badge" id="nPending" hidden></span></button>
     <button role="tab" data-t="stations" aria-selected="false">Stations</button>
     <button role="tab" data-t="users" aria-selected="false">User manager <span class="pill" id="nUsers" hidden></span></button>
+    <button role="tab" data-t="payouts" aria-selected="false">Station owners</button>
     <button role="tab" data-t="admins" aria-selected="false">Admins</button>
   </div>
   <div id="p-requests"></div>
   <div id="p-stations" hidden></div>
   <div id="p-users" hidden></div>
+  <div id="p-payouts" hidden></div>
   <div id="p-admins" hidden></div>
 </div>
 <script>
@@ -204,7 +206,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       const map = r.lat != null ? ` · <a href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lng}#map=11/${r.lat}/${r.lng}" target="_blank" rel="noopener">map</a>` : "";
       const st = r.status === "pending" ? "" : `<span class="pill ${r.status === "approved" ? "ok" : "no"}">${esc(r.status)}</span> `;
       return `<article class="req ${r.status}" data-id="${r.id}">
-        <h3>${st}${esc(r.name)} · ${esc(r.location)}</h3>
+        <h3>${st}${esc(r.name)} · ${esc(r.location)} ${r.source === "jafo.local" ? '<span class="pill ok" title="Sent from a running JAFO station. Once approved and reporting, the owner gets 1 Pro + 2 Plus memberships and the revenue share.">from a jafo.local station</span>' : ""}</h3>
         <div class="meta">${when(r.created_at)}${map}${r.decided_by ? ` · ${esc(r.status)} by ${esc(r.decided_by)} ${ago(r.decided_at)}` : ""}${r.node_slug ? ` · station <b>${esc(r.node_slug)}</b>` : ""}</div>
         <dl class="kv"><dt>Email</dt><dd><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></dd>
           <dt>Radios</dt><dd>${esc(r.hardware || "—")}</dd>
@@ -264,7 +266,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
   const U = { q: "", filter: "all", offset: 0, data: null };
   const MODE = { open: "<b>Everything open</b>: accounts are optional and nothing is blocked.",
     login: "<b>Login</b>: anonymous visitors get the big stories only; any signed-in account gets everything. Payments aren't on yet.",
-    paid: "<b>Paid</b>: Free = big stories; Plus ($5) and Pro ($11) need a subscription or a plan you grant here." };
+    paid: "<b>Paid</b>: Free = big stories; Plus ($6) and Pro ($12) need a subscription or a plan you grant here." };
   const planPill = (u) => `<span class="pill ${u.tier_name.toLowerCase()}">${esc(u.tier_name)}</span>`;
   const fullPill = (u) => u.full ? `<span class="pill full" title="All content (unredacted)${u.full_reason ? ": " + esc(u.full_reason) : ""}">All content</span>` : "";
   const rolePill = (u) => u.role ? `<span class="pill role">${u.role === "owner" ? "Owner" : "Admin"}</span>` : "";
@@ -406,6 +408,29 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     });
   }
 
+  // ------------------------------------------------------------------ station owners: memberships + revenue share
+  const money = (c) => "$" + ((c || 0) / 100).toFixed(2);
+  async function renderPayouts() {
+    const el = $("#p-payouts"), d = await api("/api/admin/payouts");
+    el.innerHTML = `<div class="req"><h3>What station owners get</h3>
+      <p class="meta">While their station is active and has reported in the last ${d.fresh_days} days: 1 Pro and 2 Plus memberships to give to anyone (they assign them on their account page), and ${Math.round(d.share * 100)}% of every subscription paid by people in their region (split evenly if a region has several stations; JAFO owners excluded). Payouts are recorded here; send the money yourself (PayPal, Zelle, check) for now.</p>
+      <div class="tbl-wrap"><table><tr><th>Station</th><th>Owner</th><th>Region</th><th>On the air</th><th>Memberships given</th></tr>
+      ${d.stations.map((n) => `<tr><td><b>${esc(n.display_name)}</b></td><td>${esc(n.owner || "—")}</td><td>${esc(n.region || "—")}</td>
+        <td>${n.live ? '<span class="pill ok">yes</span>' : `<span class="pill no">no</span> <span class="meta">last ${ago(n.last_seen_at)}</span>`}</td>
+        <td>${n.seats ? `${n.seats_used} of ${n.seats}` : '<span class="meta">starts when the owner opens their account page</span>'}</td></tr>`).join("") || `<tr><td colspan="5" class="meta">No stations with an owner email yet.</td></tr>`}</table></div></div>
+      <div class="req"><h3>Revenue share owed</h3>
+      <div class="tbl-wrap"><table><tr><th>Owner</th><th>Regions</th><th>Subscribers</th><th>Owed</th><th>Paid so far</th><th></th></tr>
+      ${d.owners.map((o) => `<tr><td><b>${esc(o.owner_email)}</b></td><td>${esc(o.regions || "")}</td><td>${o.subscribers}</td><td><b>${money(o.owed)}</b></td>
+        <td>${money(o.paid)}${o.last_paid ? ` <span class="meta">last ${ago(o.last_paid)}</span>` : ""}</td>
+        <td>${o.owed > 0 && d.can_pay ? `<button class="btn" data-paid="${esc(o.owner_email)}">Mark ${money(o.owed)} paid</button>` : ""}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="meta">Nothing yet. Shares are added automatically as local subscribers pay (Stripe webhook).</td></tr>`}</table></div></div>`;
+  }
+  $("#p-payouts").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-paid]"); if (!b) return;
+    if (!armed(b, "Sent it? Click again")) return;
+    await api("/api/admin/payouts", { method: "POST", body: JSON.stringify({ owner: b.dataset.paid }) }); renderPayouts();
+  });
+
   async function load() {
     D = await api("/api/admin/requests");
     renderRequests(); renderStations();
@@ -443,9 +468,10 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
 
   document.querySelectorAll("[role=tab]").forEach((t) => t.onclick = () => {
     document.querySelectorAll("[role=tab]").forEach((x) => x.setAttribute("aria-selected", x === t));
-    ["requests", "stations", "users", "admins"].forEach((k) => ($(`#p-${k}`).hidden = k !== t.dataset.t));
+    ["requests", "stations", "users", "payouts", "admins"].forEach((k) => ($(`#p-${k}`).hidden = k !== t.dataset.t));
     if (t.dataset.t === "admins") renderAdmins();
     if (t.dataset.t === "users") renderUsers();
+    if (t.dataset.t === "payouts") renderPayouts();
     history.replaceState(null, "", "#" + t.dataset.t);
   });
   (async () => {   // the all-content switch for the signed-in owner / granted person

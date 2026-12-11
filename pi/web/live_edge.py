@@ -147,8 +147,8 @@ def live_build(slug: str):
 @bp.route("/join")
 @bp.route("/live/<slug>/join")
 def live_join(slug: str = ""):
-    """The station request form lives on the hub."""
-    return redirect((HUB or "https://jafo.live") + "/join")
+    """The station request form lives on the hub; tagged so the hub knows it came from a station."""
+    return redirect((HUB or "https://jafo.live") + "/join?from=jafo.local")
 
 
 @bp.route("/live/<slug>/pro")

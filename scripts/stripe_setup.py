@@ -5,7 +5,7 @@ One-time Stripe setup for the jafo.live paywall (pi/web/billing.py).
     /var/jafo/venv-web/bin/python scripts/stripe_setup.py sk_test_...    # or sk_live_..., or rk_ with write access
 
 Idempotent. Creates (or finds, by lookup_key / URL):
-  * products + monthly prices: JAFO Plus $5 (jafo_plus_monthly), JAFO Pro $11 (jafo_pro_monthly)
+  * products + monthly prices: JAFO Plus $6 (jafo_plus_monthly), JAFO Pro $12 (jafo_pro_monthly)
   * the webhook endpoint  <JAFO_PUBLIC_URL>/api/billing/webhook  (subscription + checkout events)
   * the Customer Portal configuration (cancel at period end, update card, invoices, switch Plus <-> Pro)
 Then prints the .env lines to add to the hub's .env. The webhook signing secret is only
@@ -21,9 +21,10 @@ import stripe
 PUBLIC = os.environ.get("JAFO_PUBLIC_URL", "https://jafo.live").rstrip("/")
 HOOK_URL = f"{PUBLIC}/api/billing/webhook"
 EVENTS = ["checkout.session.completed", "customer.subscription.created",
-          "customer.subscription.updated", "customer.subscription.deleted"]
-PLANS = [("plus", "JAFO Plus", 500, "Every incident, the radio audio and the live map."),
-         ("pro", "JAFO Pro", 1100, "Everything in Plus, the Console and the wall displays.")]
+          "customer.subscription.updated", "customer.subscription.deleted",
+          "invoice.paid", "charge.refunded"]   # station owners' revenue share (billing._credit_invoice)
+PLANS = [("plus", "JAFO Plus", 600, "Every incident, the radio audio and the live map."),
+         ("pro", "JAFO Pro", 1200, "Everything in Plus, the Console, the wall displays and sharing stories.")]
 
 
 def main() -> None:
@@ -39,14 +40,23 @@ def main() -> None:
     for slug, name, cents, desc in PLANS:
         lk = f"jafo_{slug}_monthly"
         found = cli.v1.prices.list(params={"lookup_keys": [lk], "active": True, "limit": 1}).data
-        if found:
+        if found and found[0].unit_amount == cents:
             prices[slug] = found[0].id
             print(f"  {name}: price {found[0].id} (exists)")
             continue
-        prod = cli.v1.products.create(params={"name": name, "description": desc, "metadata": {"jafo_plan": slug}})
-        p = cli.v1.prices.create(params={"product": prod.id, "currency": "usd", "unit_amount": cents,
+        if found:   # the price changed: new price on the same product takes over the lookup key;
+            #         existing subscribers stay on the old price until moved in the Dashboard
+            prod_id = found[0].product if isinstance(found[0].product, str) else found[0].product.id
+            cli.v1.products.update(prod_id, params={"description": desc})
+            print(f"  {name}: price was ${found[0].unit_amount / 100:.2f}, making ${cents / 100:.2f}")
+        else:
+            prod_id = cli.v1.products.create(params={"name": name, "description": desc,
+                                                     "metadata": {"jafo_plan": slug}}).id
+        p = cli.v1.prices.create(params={"product": prod_id, "currency": "usd", "unit_amount": cents,
                                          "recurring": {"interval": "month"}, "lookup_key": lk,
-                                         "metadata": {"jafo_plan": slug}})
+                                         "transfer_lookup_key": True, "metadata": {"jafo_plan": slug}})
+        if found:
+            cli.v1.prices.update(found[0].id, params={"active": False})
         prices[slug] = p.id
         print(f"  {name}: created price {p.id} (${cents / 100:.2f}/mo)")
 

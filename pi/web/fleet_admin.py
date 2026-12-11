@@ -281,6 +281,13 @@ def api_join():
                             message, status, created_at) VALUES (?,?,?,?,?,?,?,?,'pending',?)""",
                          (name, email, location, lat, lng, s("hardware", 80), s("radio_system", 200),
                           s("message", 2000), int(now)))
+        # Sent from a jafo.local station (its "add to jafo.live" link): flagged for the admin. The station
+        # owner perks only switch on once the approved node is actually reporting (billing.STATION_SEATS).
+        conn.commit()
+        src = "jafo.local" if s("source", 20) == "jafo.local" else "web"
+        import billing
+        billing._perk_db().close()          # makes sure station_requests.source exists
+        conn.execute("UPDATE station_requests SET source = ? WHERE email = ? AND status = 'pending'", (src, email))
         conn.commit()
     finally:
         conn.close()
