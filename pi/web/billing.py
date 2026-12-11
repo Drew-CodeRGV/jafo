@@ -67,11 +67,43 @@ import regionhost as RH
 bp = Blueprint("billing", __name__)
 
 _PAYWALL_ENV = os.environ.get("JAFO_PAYWALL", "").strip().lower() in ("1", "true", "yes", "on")
-ACCESS = os.environ.get("JAFO_ACCESS", "").strip().lower()
-if ACCESS not in ("open", "login", "paid"):
-    ACCESS = "paid" if _PAYWALL_ENV else "open"
+ENV_ACCESS = os.environ.get("JAFO_ACCESS", "").strip().lower()
+if ENV_ACCESS not in ("open", "login", "paid"):
+    ENV_ACCESS = "paid" if _PAYWALL_ENV else "open"
+_ENV_SIGNIN = os.environ.get("JAFO_SIGNIN_LEVEL", "").strip()
+# The owner's switch in /admin (site_settings.access) overrides JAFO_ACCESS. These module globals are
+# refreshed at the start of every request (_load_access, cached a few seconds), so callers such as
+# live.py can keep reading B.PAYWALL / B.ACCESS.
+ACCESS = ENV_ACCESS
 PAYWALL = ACCESS != "open"          # any gating at all (callers test this)
-SIGNIN_LEVEL = int(os.environ.get("JAFO_SIGNIN_LEVEL", "2" if ACCESS == "login" else "0"))
+SIGNIN_LEVEL = int(_ENV_SIGNIN or ("2" if ACCESS == "login" else "0"))
+_access_cache = [0.0, None]
+
+
+def _apply_access(mode: str) -> None:
+    global ACCESS, PAYWALL, SIGNIN_LEVEL
+    ACCESS = mode if mode in ("open", "login", "paid") else ENV_ACCESS
+    PAYWALL = ACCESS != "open"
+    SIGNIN_LEVEL = int(_ENV_SIGNIN or ("2" if ACCESS == "login" else "0"))
+
+
+def _load_access(force: bool = False) -> None:
+    if not force and time.time() - _access_cache[0] < 5:
+        return
+    mode = None
+    try:
+        conn = A.get_db()
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT, "
+                         "updated_at INTEGER, updated_by TEXT)")
+            r = conn.execute("SELECT value FROM site_settings WHERE key = 'access'").fetchone()
+            mode = r[0] if r else None
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    _access_cache[:] = [time.time(), mode]
+    _apply_access(mode or ENV_ACCESS)
 PLANS = {"free": 0, "plus": 1, "pro": 2}
 PLAN_NAMES = {0: "Free", 1: "Plus", 2: "Pro"}
 PRICES = {"plus": os.environ.get("JAFO_STRIPE_PRICE_PLUS", "").strip(),
@@ -123,7 +155,9 @@ def _db():
                          ("apple_status", "TEXT"), ("apple_expires", "INTEGER"),
                          ("disabled", "INTEGER DEFAULT 0"), ("session_ver", "INTEGER DEFAULT 0"),
                          ("comp_plan", "TEXT"), ("comp_until", "INTEGER"), ("admin_note", "TEXT"),
-                         ("last_seen_at", "INTEGER"), ("signup_method", "TEXT"), ("cancel_at", "INTEGER")):
+                         ("last_seen_at", "INTEGER"), ("signup_method", "TEXT"), ("cancel_at", "INTEGER"),
+                         ("full_access", "INTEGER DEFAULT 0"), ("full_reason", "TEXT"), ("full_until", "INTEGER"),
+                         ("full_by", "TEXT"), ("full_at", "INTEGER")):
             if col not in have:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
         conn.execute("CREATE TABLE IF NOT EXISTS user_admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, "
@@ -204,7 +238,64 @@ def tier(u: dict | None) -> int:
 
 
 def _user_level(u: dict | None) -> int:
-    return max(SIGNIN_LEVEL, tier(u)) if u else 0
+    if not u:
+        return 0
+    return 2 if full_allowed(u) else max(SIGNIN_LEVEL, tier(u))
+
+
+# ----------------------------------------------------------------------------- "all content" (unredacted)
+# A human-gated switch, never part of a plan: the owner has it, and only the owner can grant it to a
+# person they have identified (law enforcement, medical, ...). With it on, transcripts are shown
+# unredacted (names, house numbers, plates as spoken). Viewers flip it on/off for themselves
+# (cookie jafo_full, 12 h); every request served unredacted is logged ("full view <email> <path>").
+FULL_COOKIE = "jafo_full"
+FULL_REASONS = {"law": "Law enforcement", "medical": "Medical", "fire": "Fire / EMS", "press": "Press", "other": "Other"}
+
+
+def full_allowed(u: dict | None) -> bool:
+    if not u or not u.get("email_verified") or u.get("disabled"):
+        return False
+    if u["email"] in F.OWNERS:
+        return True
+    return bool(u.get("full_access")) and (not u.get("full_until") or u["full_until"] > time.time())
+
+
+def full_view(req=None) -> bool:
+    """Should this request get unredacted content? (switch on + allowed). Logged once per request."""
+    if "jafo_full" in g:
+        return g.jafo_full
+    req = req or request
+    on = False
+    try:
+        if req.cookies.get(FULL_COOKIE) == "1" and not A._is_edge_node():
+            u = current_user(req)
+            on = full_allowed(u)
+            if on and req.path.startswith("/api/"):
+                A.app.logger.info("full view %s %s", u["email"], req.full_path.rstrip("?"))
+    except Exception:
+        on = False
+    g.jafo_full = on
+    return on
+
+
+@bp.route("/api/account/full", methods=["POST"])
+def account_full():
+    u = current_user()
+    if not full_allowed(u):
+        return jsonify(error="not-allowed"), 403
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    resp = jsonify(ok=True, on=on)
+    dom = RH.cookie_domain(request.host)
+    if on:
+        resp.set_cookie(FULL_COOKIE, "1", max_age=12 * 3600, httponly=True, secure=F._cookie_secure(),
+                        samesite="Lax", domain=dom)
+    else:
+        resp.delete_cookie(FULL_COOKIE, samesite="Lax")
+        if dom:
+            resp.delete_cookie(FULL_COOKIE, samesite="Lax", domain=dom)
+    A.app.logger.info("full view switch %s -> %s", u["email"], "on" if on else "off")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 def role(email: str | None) -> str | None:
@@ -317,7 +408,8 @@ def me() -> dict:
             "role": role(u["email"]) if u and u.get("email_verified") else None, "tier": tier(u), "tier_name": PLAN_NAMES[tier(u)],
             "tier_source": tier_source(u), "cancel_at": (u or {}).get("cancel_at"),
             "sub_plan": (u or {}).get("plan") if (u or {}).get("status") in LIVE_STATUS else None,
-            "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"])}
+            "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"]),
+            "full_allowed": full_allowed(u), "full_on": full_view()}
 
 
 # ----------------------------------------------------------------------------- sign-in
@@ -873,6 +965,7 @@ _OPEN = ("/live/sw.js", "/live/manifest.webmanifest", "/api/live/push/", "/api/l
 def _login_wall():
     """With JAFO_PAYWALL and JAFO_LOGIN_REQUIRED on, /live pages and their APIs need an account
     (any plan). Owners, the edge and node tokens pass; share pages (/i/<id>) stay public."""
+    _load_access()      # the owner's site-access switch (site_settings), refreshed every few seconds
     if not (PAYWALL and LOGIN_REQUIRED):   # any mode but open
         return None
     p = request.path
@@ -928,6 +1021,8 @@ def _describe(u: dict) -> dict:
         "apple_plan": u.get("apple_plan"), "apple_status": u.get("apple_status"),
         "apple_expires": u.get("apple_expires"), "note": u.get("admin_note") or "",
         "role": role(u["email"]), "tier": tier(u), "tier_name": PLAN_NAMES[tier(u)],
+        "full": full_allowed(u), "full_reason": FULL_REASONS.get(u.get("full_reason") or "", ""),
+        "full_until": u.get("full_until"), "full_by": u.get("full_by"), "full_at": u.get("full_at"),
         "tier_source": tier_source(u), "cancel_at": u.get("cancel_at"),
     }
 
@@ -955,6 +1050,7 @@ _FILTERS = {
     "trial": "status = 'trialing'",
     "granted": "comp_plan IN ('plus','pro') AND (comp_until IS NULL OR comp_until > strftime('%s','now'))",
     "disabled": "disabled = 1",
+    "full": "full_access = 1 AND (full_until IS NULL OR full_until > strftime('%s','now'))",
     "new": "created_at > strftime('%s','now') - 7*86400",
     "active": "COALESCE(last_seen_at, last_login_at) > strftime('%s','now') - 7*86400",
 }
@@ -1028,6 +1124,24 @@ def admin_user_action(uid: int):
             conn.execute("UPDATE users SET comp_plan = ?, comp_until = ? WHERE id = ?",
                          (None if plan == "none" else plan, until, uid))
             _log(conn, who, u, "grant", plan if plan == "none" else f"{plan}, {span}")
+        elif act in ("full-grant", "full-revoke"):
+            if who not in F.OWNERS:
+                return jsonify(error="Only an owner can grant the all-content switch."), 403
+            if act == "full-grant":
+                reason = str(d.get("reason") or "")
+                if reason not in FULL_REASONS:
+                    return jsonify(error="Pick who they are (law enforcement, medical, ...)."), 400
+                if not u.get("email_verified"):
+                    return jsonify(error="Their email isn't verified yet. Ask them to sign in with Google, or send "
+                                         "them a sign-in link, first."), 409
+                months = int(d.get("months") or 0)
+                until = _add_months(int(time.time()), months) if months > 0 else None
+                conn.execute("UPDATE users SET full_access = 1, full_reason = ?, full_until = ?, full_by = ?, "
+                             "full_at = ? WHERE id = ?", (reason, until, who, int(time.time()), uid))
+                _log(conn, who, u, "full-grant", FULL_REASONS[reason] + (f", {months} months" if until else ", no end"))
+            else:
+                conn.execute("UPDATE users SET full_access = 0, full_until = NULL WHERE id = ?", (uid,))
+                _log(conn, who, u, "full-revoke")
         elif act in ("make-admin", "remove-admin"):
             if who not in F.OWNERS:
                 return jsonify(error="Only an owner can change who is an admin."), 403
@@ -1107,5 +1221,46 @@ def admin_users_csv():
     resp = make_response(buf.getvalue())
     resp.headers["Content-Type"] = "text/csv; charset=utf-8"
     resp.headers["Content-Disposition"] = "attachment; filename=jafo-users.csv"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ----------------------------------------------------------------------------- admin: site access switch
+
+ACCESS_LABELS = {"open": "All content open to everyone",
+                 "login": "Free account required for audio, map and every incident",
+                 "paid": "Paid plans (Free / Plus / Pro)"}
+
+
+@bp.route("/api/admin/access", methods=["GET", "POST"])
+def admin_access():
+    who = _admin()
+    if request.method == "POST":
+        if who not in F.OWNERS:
+            return jsonify(error="Only an owner can change site access."), 403
+        mode = str((request.get_json(silent=True) or {}).get("mode") or "")
+        if mode not in ACCESS_LABELS:
+            return jsonify(error="mode must be open, login or paid"), 400
+        if mode == "paid" and not (STRIPE_KEY and PRICES["plus"] and PRICES["pro"]):
+            return jsonify(error="Paid plans need Stripe set up first."), 409
+        conn = A.get_db()
+        try:
+            conn.execute("INSERT INTO site_settings (key, value, updated_at, updated_by) VALUES ('access', ?, ?, ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, "
+                         "updated_by = excluded.updated_by", (mode, int(time.time()), who))
+            conn.commit()
+        finally:
+            conn.close()
+        A.app.logger.info("site access -> %s by %s", mode, who)
+        _load_access(force=True)
+    conn = A.get_db()
+    try:
+        r = conn.execute("SELECT value, updated_at, updated_by FROM site_settings WHERE key = 'access'").fetchone()
+    finally:
+        conn.close()
+    resp = jsonify(mode=ACCESS, label=ACCESS_LABELS[ACCESS], env_default=ENV_ACCESS,
+                   changed_at=r["updated_at"] if r else None, changed_by=r["updated_by"] if r else None,
+                   can_change=who in F.OWNERS, paid_ready=bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"]),
+                   login_required=LOGIN_REQUIRED, signin_level=SIGNIN_LEVEL)
     resp.headers["Cache-Control"] = "no-store"
     return resp

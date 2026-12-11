@@ -71,6 +71,14 @@ def _region(conn, slug: str | None):
     return dict(r) if r else {"id": None, "slug": None, "name": "jafo"}
 
 
+def _full() -> bool:
+    """All-content (unredacted) view for this request; never for wall pages."""
+    try:
+        return not _wall() and "/wall/" not in (request.referrer or "") and B.full_view()
+    except Exception:
+        return False
+
+
 def _owner() -> bool:
     try:
         return A._viewer_is_owner(request)
@@ -259,10 +267,12 @@ def _incident_brief_raw(inc, counts, now) -> dict:
     }
 
 
-def _speakers_public(row) -> list[dict]:
+def _speakers_public(row, full: bool = False) -> list[dict]:
     sp = _jl(row["speakers_json"])
     if not sp and row["transcript"]:
         sp = [{"who": "", "text": row["transcript"]}]
+    if full:   # owner-granted "all content" switch: as spoken, nothing hidden (billing.full_view)
+        return _speakers_unredacted(row, sp)
     redact = _jl(row["redact_json"])
     out = []
     for s in sp:
@@ -272,6 +282,31 @@ def _speakers_public(row) -> list[dict]:
                 t = t.replace(r, "⟦" + "•" * min(len(r), 12) + "⟧")
         out.append({"who": s.get("who") or "", "text": _scrub(t)})
     return out
+
+
+_MASK = re.compile("\u27e6\u2022+\u27e7")
+
+
+def _speakers_unredacted(row, sp: list) -> list[dict]:
+    """Speaker turns with the masked words put back (the enricher stores speakers_json already
+    masked; redact_json lists the words in order). If that doesn't line up, the raw transcript."""
+    words = [w for w in _jl(row["redact_json"]) if w and len(w) >= 2]
+    out, ok = [], True
+    for s_ in sp:
+        t = s_.get("text") or ""
+
+        def put(m):
+            nonlocal ok
+            n = len(m.group(0)) - 2
+            for i, w in enumerate(words):
+                if min(len(w), 12) == n:
+                    return words.pop(i)
+            ok = False
+            return m.group(0)
+        out.append({"who": s_.get("who") or "", "text": _MASK.sub(put, t)})
+    if ok:
+        return out
+    return [{"who": "", "text": row["transcript"] or ""}]
 
 
 CALL_COLS = """c.id, c.start_time, c.duration_sec, c.talkgroup, c.talkgroup_tag, c.transcript,
@@ -286,13 +321,15 @@ def _soften_call(d: dict, kind) -> dict:
     return d
 
 
-def _call_public(row, owner: bool, incident=None) -> dict:
+def _call_public(row, owner: bool, incident=None, full: bool = False) -> dict:
+    """full=True only from /api/live/* views for a viewer with the all-content switch on (_full());
+    never for anything cached or shared (share cards, pulse cache, walls)."""
     d = {
         "id": row["id"], "at": row["start_time"], "dur": row["duration_sec"],
         "talkgroup": row["talkgroup"], "channel": row["talkgroup_tag"] or f"TG {row['talkgroup']}",
-        "line": _scrub(row["call_line"]) if row["call_line"] else None,
+        "line": (row["call_line"] if full else _scrub(row["call_line"])) if row["call_line"] else None,
         "kind": row["call_kind"], "service": row["call_service"], "type": row["incident_type"],
-        "speakers": _speakers_public(row), "codes": _jl(row["codes_json"]),
+        "speakers": _speakers_public(row, full), "codes": _jl(row["codes_json"]),
         "incident_id": row["incident_id"], "audio": _audio_url(row, owner),
     }
     if incident is not None:
@@ -430,7 +467,7 @@ _PULSE_CACHE: dict[str, tuple[float, dict]] = {}
 
 @bp.route("/api/live/pulse")
 def api_pulse():
-    key = (request.args.get("region") or "") + ("|soft" if _wall() else "|full")
+    key = (request.args.get("region") or "") + ("|soft" if _wall() else "|full") + ("|unredacted" if _full() else "")
     hit = _PULSE_CACHE.get(key)
     if hit and time.time() - hit[0] < 10:
         return jsonify(hit[1])
@@ -779,7 +816,10 @@ def api_incident(iid: int):
     d["vehicles"] = _jl(inc["vehicles_json"])
     calls = conn.execute(f"SELECT {CALL_COLS} FROM calls c WHERE c.incident_id = ? ORDER BY c.start_time",
                          (iid,)).fetchall()
-    d["timeline"] = [_call_public(c, owner) for c in calls]
+    full = _full()
+    d["timeline"] = [_call_public(c, owner, full=full) for c in calls]
+    if full:
+        d["unredacted"] = True
     d["duration_sec"] = int(sum((c["duration_sec"] or 0) for c in calls))
     units = conn.execute("""
         SELECT u.id, u.callsign, u.service, u.role, u.status, u.status_since, u.incident_id,
@@ -928,7 +968,7 @@ def api_unit(uid: int):
     calls = []
     if call_ids:
         q = ",".join("?" * len(call_ids[-200:]))
-        calls = [_call_public(c, owner) for c in conn.execute(
+        calls = [_call_public(c, owner, full=_full()) for c in conn.execute(
             f"SELECT {CALL_COLS} FROM calls c WHERE c.id IN ({q}) ORDER BY c.start_time", call_ids[-200:])]
     inc = None
     if u["incident_id"]:
@@ -976,9 +1016,10 @@ def api_radio():
                         args + [limit]).fetchall()
     wall = _wall()
     items = []
+    full_view = _full()
     for c in rows:
         d = _call_public(c, owner, {"id": c["incident_id"], "title": c["inc_title"], "kind": c["inc_kind"]}
-                         if c["incident_id"] else None)
+                         if c["incident_id"] else None, full=full_view)
         sens = bool(c["incident_id"]) and _is_sensitive({"sensitive": c["inc_sensitive"], "title": c["inc_title"],
                                                           "summary": c["inc_summary"], "type": c["inc_type"]})
         if wall and sens:

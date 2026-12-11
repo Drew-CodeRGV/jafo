@@ -97,6 +97,16 @@ input, select { font: 400 15px var(--f-body); color: var(--ink); background: var
 .modal { background: var(--card); border-radius: 18px; padding: 20px 22px; width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
 .modal h2 { margin-top: 0; }
 .tok { font: 600 14px ui-monospace, Menlo, Consolas, monospace; background: var(--soft); border-radius: 10px; padding: 10px 12px; word-break: break-all; }
+.fullsw { display: inline-flex; align-items: center; gap: 8px; margin-right: 12px; cursor: pointer; color: var(--ink); vertical-align: middle; }
+.fullsw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fullsw .knob { width: 40px; height: 24px; border-radius: 999px; background: var(--rule); position: relative; transition: background .15s; flex: none; }
+.fullsw .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.fullsw input:checked + .knob { background: var(--no); }
+.fullsw input:checked + .knob::after { left: 19px; }
+.fullsw input:focus-visible + .knob { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pill.full { background: var(--no); color: #fff; }
+.access { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.access b { margin-right: 4px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
 .chips button { font: 600 13.5px var(--f-body); border: 1px solid var(--rule); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 .chips button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--accent); }
@@ -125,7 +135,8 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
 <div class="wrap">
   <div class="bar">
     <a class="brand" href="/live/rgv"><img src="/static/jafo-icon-512.png" alt="">JAFO admin</a>
-    <span class="meta">Signed in as <b>{{ who }}</b> · {% if who and who|lower in owners %}<a href="/ops"><b>Operator console</b></a> · {% endif %}<a href="/admin/fleet">Fleet overview</a> · <a href="/admin/logout">Sign out</a></span>
+    <span class="meta"><label class="fullsw" id="fullsw" hidden title="Show transcripts unredacted: names, house numbers and plates as spoken"><input type="checkbox" role="switch"><span class="knob"></span><b>All content</b></label>
+      Signed in as <b>{{ who }}</b> · {% if who and who|lower in owners %}<a href="/ops"><b>Operator console</b></a> · {% endif %}<a href="/admin/fleet">Fleet overview</a> · <a href="/admin/logout">Sign out</a></span>
   </div>
   <div class="tabs" role="tablist">
     <button role="tab" data-t="requests" aria-selected="true">Requests <span class="badge" id="nPending" hidden></span></button>
@@ -251,10 +262,11 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
 
   // ------------------------------------------------------------------ users
   const U = { q: "", filter: "all", offset: 0, data: null };
-  const MODE = { open: "<b>Open</b>: accounts are optional and nothing is blocked. Set <code>JAFO_ACCESS=login</code> to put audio, the map and every incident behind a free sign-in.",
+  const MODE = { open: "<b>Everything open</b>: accounts are optional and nothing is blocked.",
     login: "<b>Login</b>: anonymous visitors get the big stories only; any signed-in account gets everything. Payments aren't on yet.",
     paid: "<b>Paid</b>: Free = big stories; Plus ($5) and Pro ($11) need a subscription or a plan you grant here." };
   const planPill = (u) => `<span class="pill ${u.tier_name.toLowerCase()}">${esc(u.tier_name)}</span>`;
+  const fullPill = (u) => u.full ? `<span class="pill full" title="All content (unredacted)${u.full_reason ? ": " + esc(u.full_reason) : ""}">All content</span>` : "";
   const rolePill = (u) => u.role ? `<span class="pill role">${u.role === "owner" ? "Owner" : "Admin"}</span>` : "";
   async function renderUsers() {
     const el = $("#p-users");
@@ -263,14 +275,17 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     $("#nUsers").textContent = d.stats.all; $("#nUsers").hidden = false;
     const chip = (k, label) => `<button type="button" data-f="${k}" aria-pressed="${U.filter === k}">${label}<b>${d.stats[k]}</b></button>`;
     const focused = document.activeElement?.id === "uq";
-    el.innerHTML = `<p class="mode">Access mode: ${MODE[d.mode] || esc(d.mode)}</p>
+    el.innerHTML = `<div class="access" id="accessBox"><b>Site access</b>
+        <div class="seg" role="radiogroup" aria-label="Site access">${[["open", "Everything open"], ["login", "Free account required"], ["paid", "Paid plans"]].map(([k, l]) =>
+          `<label><input type="radio" name="acc" value="${k}" ${d.mode === k ? "checked" : ""} ${!d.viewer_owner || (k === "paid" && !d.stripe) ? "disabled" : ""}><span>${l}</span></label>`).join("")}</div>
+        <span class="meta" id="accessNote">${MODE[d.mode] || ""}</span></div>
       <div class="ufind"><input id="uq" type="search" placeholder="Search email, name or note" value="${esc(U.q)}" aria-label="Search users">
         <a class="btn" href="/api/admin/users.csv">Export CSV</a></div>
-      <div class="chips">${chip("all", "Everyone")}${chip("active", "Seen this week")}${chip("new", "New this week")}${chip("paying", "Paying")}${chip("trial", "On trial")}${chip("granted", "Granted")}${chip("disabled", "Turned off")}</div>
+      <div class="chips">${chip("all", "Everyone")}${chip("active", "Seen this week")}${chip("new", "New this week")}${chip("paying", "Paying")}${chip("trial", "On trial")}${chip("granted", "Granted")}${chip("full", "All content")}${chip("disabled", "Turned off")}</div>
       <div class="tbl-wrap"><table><tr><th>Account</th><th>Subscriber level</th><th>Sign-in</th><th>Joined</th><th>Last seen</th><th></th></tr>
       ${d.users.map((u) => `<tr data-id="${u.id}" class="${u.disabled ? "off" : ""}">
         <td><b>${esc(u.email)}</b>${u.name ? `<div class="meta">${esc(u.name)}</div>` : ""}${u.note ? `<div class="meta">📝 ${esc(u.note)}</div>` : ""}</td>
-        <td>${planPill(u)} ${rolePill(u)}${u.disabled ? ' <span class="pill no">off</span>' : ""}${u.tier_source ? `<div class="meta">${esc(u.tier_source)}</div>` : ""}</td>
+        <td>${planPill(u)} ${rolePill(u)} ${fullPill(u)}${u.disabled ? ' <span class="pill no">off</span>' : ""}${u.tier_source ? `<div class="meta">${esc(u.tier_source)}</div>` : ""}</td>
         <td>${u.method === "google" ? "Google" : "Password"}${u.verified ? "" : ' <span class="meta">(email unverified)</span>'}</td>
         <td title="${esc(when(u.created_at))}">${ago(u.created_at)}</td>
         <td>${ago(u.last_seen_at || u.last_login_at)}</td>
@@ -280,6 +295,12 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
         <span class="actions">${U.offset > 0 ? '<button class="btn" data-page="-1">Newer</button>' : ""}${U.offset + 100 < d.total ? '<button class="btn" data-page="1">Older</button>' : ""}</span></div>`;
     if (focused) { const i = $("#uq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
+  $("#p-users").addEventListener("change", async (e) => {
+    if (e.target.name !== "acc") return;
+    const note = $("#accessNote");
+    try { const r = await api("/api/admin/access", { method: "POST", body: JSON.stringify({ mode: e.target.value }) }); note.innerHTML = MODE[r.mode]; }
+    catch (x) { note.textContent = x.message; renderUsers(); }
+  });
   let uqT = 0;
   $("#p-users").addEventListener("input", (e) => {
     if (e.target.id !== "uq") return;
@@ -322,6 +343,14 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
           <textarea class="note" name="note" maxlength="500" placeholder="e.g. KRGV newsroom, comped for the pilot">${esc(u.note)}</textarea>
           <div class="actions" style="margin-top:6px"><button class="btn">Save note</button></div></form>
       </div>
+      ${meta.viewer_owner && u.role !== "owner" ? `<form class="box" data-form="full" style="margin:0 0 12px;padding:10px 14px;${u.full ? "border-left:5px solid var(--no)" : ""}"><h3 style="margin:2px 0 4px">All content (unredacted)</h3>
+        <p class="meta" style="margin:0 0 8px">Not part of any plan. Lets them switch on transcripts exactly as spoken: names, house numbers, plates. Only for people you have identified yourself. Every unredacted request is logged.</p>
+        ${u.full ? `<p style="margin:0 0 8px"><b>On</b> · ${esc(u.full_reason || "")}${u.full_until ? ` · until ${when(u.full_until)}` : " · no end date"}${u.full_at ? ` <span class="meta">(granted ${when(u.full_at)} by ${esc(u.full_by || "")})</span>` : ""}</p>
+          <button type="button" class="btn danger" data-a="full-revoke">Take it away</button>`
+        : !u.verified ? `<p class="meta" style="margin:0;color:var(--no)">Their email isn't verified yet. They need to sign in with Google (or use a sign-in link) first.</p>`
+        : `<div class="actions"><select name="reason" style="width:auto" aria-label="Who they are" required><option value="">Who are they?</option><option value="law">Law enforcement</option><option value="medical">Medical</option><option value="fire">Fire / EMS</option><option value="press">Press</option><option value="other">Other</option></select>
+          <select name="fspan" style="width:auto" aria-label="For how long"><option value="6">6 months</option><option value="12" selected>1 year</option><option value="24">2 years</option><option value="0">No end date</option></select>
+          <button class="btn primary">Turn on for them</button></div>`}</form>` : ""}
       ${meta.viewer_owner && u.role !== "owner" ? `<div class="box" style="margin:0 0 12px;padding:10px 14px"><h3 style="margin:2px 0 4px">Admin access</h3>
         <p class="meta" style="margin:0 0 8px">${u.role === "admin" ? "Can sign in to this admin with Google: approve stations, manage users. Only owners can change this." : "Admins sign in here with Google to approve stations and manage users. Only owners can grant it."}</p>
         <button class="btn ${u.role === "admin" ? "danger" : ""}" data-a="${u.role === "admin" ? "remove-admin" : "make-admin"}">${u.role === "admin" ? "Remove admin" : "Make admin"}</button></div>` : ""}
@@ -352,6 +381,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       e.preventDefault(); const f = e.target;
       const span = f.span?.value, months = span === "custom" ? (+f.n.value || 1) * +f.unit.value : span?.startsWith("m") ? +span.slice(1) : 0;
       const r = f.dataset.form === "grant" ? await act({ action: "grant", plan: f.plan.value, months })
+        : f.dataset.form === "full" ? await act({ action: "full-grant", reason: f.reason.value, months: +f.fspan.value })
         : await act({ action: "note", note: f.note.value });
       if (r) { back.remove(); document.removeEventListener("keydown", onKey); userModal(id); }
     });
@@ -360,7 +390,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       const b = e.target.closest("[data-a]"); if (!b) return;
       const a = b.dataset.a;
       if (a === "close") return close();
-      const confirmLabel = { "make-admin": "Make admin?", "remove-admin": "Remove admin?", signout: "Sign them out?", "clear-password": "Remove password?", disable: "Turn off?", delete: "Delete for good?" }[a];
+      const confirmLabel = { "full-revoke": "Take it away?", "make-admin": "Make admin?", "remove-admin": "Remove admin?", signout: "Sign them out?", "clear-password": "Remove password?", disable: "Turn off?", delete: "Delete for good?" }[a];
       if (confirmLabel && !armed(b, confirmLabel)) return;
       b.disabled = true;
       const r = await act({ action: a, email: a === "link" && meta.reset_mail });
@@ -418,6 +448,14 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     if (t.dataset.t === "users") renderUsers();
     history.replaceState(null, "", "#" + t.dataset.t);
   });
+  (async () => {   // the all-content switch for the signed-in owner / granted person
+    try {
+      const m = await (await fetch("/api/me", { credentials: "same-origin" })).json();
+      if (!m.full_allowed) return;
+      const sw = $("#fullsw"), cb = sw.querySelector("input"); cb.checked = !!m.full_on; sw.hidden = false;
+      cb.onchange = async () => { const r = await fetch("/api/account/full", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: cb.checked }) }); if (!r.ok) cb.checked = !cb.checked; };
+    } catch (e) {}
+  })();
   load();
   const tab0 = document.querySelector(`[role=tab][data-t="${location.hash.slice(1)}"]`); if (tab0) tab0.click();
 })();

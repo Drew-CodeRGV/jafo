@@ -41,6 +41,13 @@
     {% if me.mode == "login" and me.tier < 2 %}<p class="note" style="margin:14px 0 0">Right now a free account opens everything on JAFO Live.</p>{% endif %}
   </div>
 
+  {% if me.full_allowed %}
+  <div class="card" style="border-left:5px solid var(--no)">
+    <h2>All content</h2>
+    <p class="sub" style="margin:0 0 12px">{% if me.role == "owner" %}As the owner you can switch on transcripts exactly as spoken{% else %}JAFO has given you access to transcripts exactly as spoken{% endif %}, with names, house numbers and plates. Use it for your work only. Every unredacted view is logged, and it switches itself off after 12 hours.</p>
+    <button type="button" class="btn{% if not me.full_on %} primary{% endif %}" id="fullbtn" data-on="{{ 0 if me.full_on else 1 }}">{{ "Turn off" if me.full_on else "Turn on all content" }}</button>
+  </div>
+  {% endif %}
   <div class="card">
     <h2>Your plan</h2>
     {% set fixed = me.role == "owner" or (user.email in comp and user.email_verified) %}
@@ -83,6 +90,12 @@
       fail(d.message); b.disabled = false;
     } catch (e) { fail(); b.disabled = false; }
   }));
+  const fb = document.getElementById("fullbtn");
+  if (fb) fb.addEventListener("click", async () => {
+    fb.disabled = true;
+    const r = await fetch("/api/account/full", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: fb.dataset.on === "1" }) });
+    if (r.ok) location.reload(); else { fail(); fb.disabled = false; }
+  });
   const p = document.getElementById("portal"); if (!p) return;
   p.addEventListener("click", async () => {
     p.disabled = true;

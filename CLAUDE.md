@@ -387,6 +387,11 @@ Gotchas:
   session of an owner/admin passes `A._admin_ok` (`_account_admin_email`), so the Briefing's Admin menu needs no
   second sign-in. `billing.tier(u)` = subscriber level (shown on /account + User manager), separate from access
   level; owner/comp perks need `email_verified`. Self-serve plan change: `/api/billing/change`.
+  **All content (unredacted)** is human-gated, not a plan: `billing.full_allowed/full_view` (owner, or
+  `users.full_access` granted by an owner with a reason) + the viewer's `jafo_full` cookie. `live._full()` passes
+  `full=True` into `_call_public` only from incident detail / radio / unit detail; never walls, share cards or
+  caches (the pulse cache key includes it). **Site access switch**: `site_settings.access` (owner, /admin) overrides
+  `JAFO_ACCESS`; `billing._load_access()` refreshes the module globals each request.
   Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
   (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.

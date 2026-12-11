@@ -97,6 +97,22 @@ Any admin can:
 Every action is in `user_admin_log` and the jafo-web journal (`user admin <who> <action> <email>`).
 Sessions carry `users.session_ver`; bumping it (sign out everywhere, turn off, new password) ends old cookies.
 
+## Site access switch (owner)
+
+User manager → **Site access**: Everything open / Free account required / Paid plans (needs Stripe). Owner-only;
+stored in `site_settings.access`, overrides `JAFO_ACCESS`, takes effect within ~5 s on every worker.
+
+## All content (unredacted), human-gated
+
+Not a plan and never sold. The owner always has it; only the owner can grant it (User manager → Manage →
+**All content**: pick Law enforcement / Medical / Fire-EMS / Press / Other and 6 months / 1 year / 2 years / no
+end). The person's email must be verified (Google or a sign-in link). Granted people also get Pro-level access.
+They switch it on themselves (switch in the /admin header, the Briefing menu, or /account); it lasts 12 h
+(cookie `jafo_full`). With it on, `/api/live/incidents/<id>`, `/api/live/radio` and `/api/live/units/<id>` return
+transcripts as spoken (masked words restored from `redact_json`), and a red "All content · unredacted" badge stays
+on screen. Never on walls, share cards or anything cached. Every unredacted API request is logged
+(`journalctl -u jafo-web | grep "full view"`); grants/revocations are in `user_admin_log`.
+
 ## Upgrade / downgrade (subscribers, on /account)
 
 Plan tiles Free / Plus / Pro with Upgrade / Downgrade buttons (`POST /api/billing/change {plan}`): Plus <-> Pro
