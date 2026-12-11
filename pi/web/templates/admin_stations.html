@@ -105,6 +105,12 @@ input, select { font: 400 15px var(--f-body); color: var(--ink); background: var
 .ufind input { max-width: 360px; flex: 1 1 220px; }
 tr.off td { opacity: .55; }
 .pill.plus { color: var(--accent); } .pill.pro { background: var(--accent); color: #fff; }
+.pill.role { background: #7a3cf0; color: #fff; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; background: var(--card); }
+.seg label { cursor: pointer; } .seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: block; padding: 6px 16px; font: 650 14px var(--f-body); color: var(--ink-2); }
+.seg input:checked + span { background: var(--accent); color: #fff; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mode { background: var(--soft); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 14.5px; color: var(--ink-2); }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
 .grid2 .box { padding: 10px 14px 12px; }
@@ -124,7 +130,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
   <div class="tabs" role="tablist">
     <button role="tab" data-t="requests" aria-selected="true">Requests <span class="badge" id="nPending" hidden></span></button>
     <button role="tab" data-t="stations" aria-selected="false">Stations</button>
-    <button role="tab" data-t="users" aria-selected="false">Users <span class="pill" id="nUsers" hidden></span></button>
+    <button role="tab" data-t="users" aria-selected="false">User manager <span class="pill" id="nUsers" hidden></span></button>
     <button role="tab" data-t="admins" aria-selected="false">Admins</button>
   </div>
   <div id="p-requests"></div>
@@ -226,13 +232,13 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     const el = $("#p-admins");
     const d = await api("/api/admin/admins");
     el.innerHTML = `<div class="req"><h3>Who can sign in</h3>
-      <p class="meta">Admins sign in with Google. Owners are set in the hub's .env (<code>JAFO_ADMIN_EMAILS</code>) and can't be removed here.</p>
+      <p class="meta">Admins sign in with Google. Owners are set in the hub's .env (<code>JAFO_ADMIN_EMAILS</code>) and can't be removed here.${d.viewer_owner ? "" : " Only an owner can add or remove admins."}</p>
       <div class="tbl-wrap"><table><tr><th>Google account</th><th>Added by</th><th>Last sign-in</th><th></th></tr>
       ${d.admins.map((a) => `<tr><td><b>${esc(a.email)}</b> ${a.owner ? '<span class="pill ok">owner</span>' : ""}</td><td>${esc(a.added_by || "—")}</td>
-        <td>${a.last_login_at ? ago(a.last_login_at) : "never"}</td><td>${a.owner ? "" : `<button class="btn danger" data-rm="${esc(a.email)}">Remove</button>`}</td></tr>`).join("")
+        <td>${a.last_login_at ? ago(a.last_login_at) : "never"}</td><td>${a.owner || !d.viewer_owner ? "" : `<button class="btn danger" data-rm="${esc(a.email)}">Remove</button>`}</td></tr>`).join("")
         || `<tr><td colspan="4" class="meta">No admins yet.</td></tr>`}</table></div>
-      <form id="addAdmin" class="actions" style="margin-top:12px"><input name="email" type="email" placeholder="name@gmail.com" style="max-width:320px" required><button class="btn primary">Add admin</button><span class="err" hidden></span></form></div>`;
-    $("#addAdmin").onsubmit = async (e) => {
+      ${d.viewer_owner ? `<form id="addAdmin" class="actions" style="margin-top:12px"><input name="email" type="email" placeholder="name@gmail.com" style="max-width:320px" required><button class="btn primary">Add admin</button><span class="err" hidden></span></form>` : ""}</div>`;
+    if ($("#addAdmin")) $("#addAdmin").onsubmit = async (e) => {
       e.preventDefault(); const er = e.target.querySelector(".err");
       try { await api("/api/admin/admins", { method: "POST", body: JSON.stringify({ email: e.target.email.value }) }); renderAdmins(); }
       catch (x) { er.textContent = x.message; er.hidden = false; }
@@ -248,7 +254,8 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
   const MODE = { open: "<b>Open</b>: accounts are optional and nothing is blocked. Set <code>JAFO_ACCESS=login</code> to put audio, the map and every incident behind a free sign-in.",
     login: "<b>Login</b>: anonymous visitors get the big stories only; any signed-in account gets everything. Payments aren't on yet.",
     paid: "<b>Paid</b>: Free = big stories; Plus ($5) and Pro ($11) need a subscription or a plan you grant here." };
-  const planPill = (u) => `<span class="pill ${u.plan.toLowerCase()}">${esc(u.plan)}</span>`;
+  const planPill = (u) => `<span class="pill ${u.tier_name.toLowerCase()}">${esc(u.tier_name)}</span>`;
+  const rolePill = (u) => u.role ? `<span class="pill role">${u.role === "owner" ? "Owner" : "Admin"}</span>` : "";
   async function renderUsers() {
     const el = $("#p-users");
     const qs = new URLSearchParams({ q: U.q, filter: U.filter, offset: U.offset, limit: 100 });
@@ -260,10 +267,10 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       <div class="ufind"><input id="uq" type="search" placeholder="Search email, name or note" value="${esc(U.q)}" aria-label="Search users">
         <a class="btn" href="/api/admin/users.csv">Export CSV</a></div>
       <div class="chips">${chip("all", "Everyone")}${chip("active", "Seen this week")}${chip("new", "New this week")}${chip("paying", "Paying")}${chip("trial", "On trial")}${chip("granted", "Granted")}${chip("disabled", "Turned off")}</div>
-      <div class="tbl-wrap"><table><tr><th>Account</th><th>Plan</th><th>Sign-in</th><th>Joined</th><th>Last seen</th><th></th></tr>
+      <div class="tbl-wrap"><table><tr><th>Account</th><th>Subscriber level</th><th>Sign-in</th><th>Joined</th><th>Last seen</th><th></th></tr>
       ${d.users.map((u) => `<tr data-id="${u.id}" class="${u.disabled ? "off" : ""}">
         <td><b>${esc(u.email)}</b>${u.name ? `<div class="meta">${esc(u.name)}</div>` : ""}${u.note ? `<div class="meta">📝 ${esc(u.note)}</div>` : ""}</td>
-        <td>${planPill(u)}${u.disabled ? ' <span class="pill no">off</span>' : ""}${u.sources.length ? `<div class="meta">${esc(u.sources.join(" · "))}</div>` : ""}</td>
+        <td>${planPill(u)} ${rolePill(u)}${u.disabled ? ' <span class="pill no">off</span>' : ""}${u.tier_source ? `<div class="meta">${esc(u.tier_source)}</div>` : ""}</td>
         <td>${u.method === "google" ? "Google" : "Password"}${u.verified ? "" : ' <span class="meta">(email unverified)</span>'}</td>
         <td title="${esc(when(u.created_at))}">${ago(u.created_at)}</td>
         <td>${ago(u.last_seen_at || u.last_login_at)}</td>
@@ -290,7 +297,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
     const back = document.createElement("div"); back.className = "modal-back";
     back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="um-h">
       <h2 id="um-h">${esc(u.email)}</h2>
-      <p class="meta">${planPill(u)} ${u.disabled ? '<span class="pill no">turned off</span>' : ""} ${esc(u.sources.join(" · ") || (meta.mode === "login" ? "free account (sign-in unlocks everything)" : "no plan"))}</p>
+      <p class="meta">${planPill(u)} ${rolePill(u)} ${u.disabled ? '<span class="pill no">turned off</span>' : ""} ${esc(u.tier_source || "Free account")}${meta.mode === "login" && u.tier < 2 ? " · signed-in access: everything (login mode)" : ""}</p>
       <dl class="kv">
         ${u.name ? `<dt>Name</dt><dd>${esc(u.name)}</dd>` : ""}
         <dt>Joined</dt><dd>${when(u.created_at)}</dd>
@@ -301,16 +308,23 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
         ${u.apple_status ? `<dt>App Store</dt><dd>${esc(u.apple_plan)} · ${esc(u.apple_status)}${u.apple_expires ? ` · until ${when(u.apple_expires)}` : ""}</dd>` : ""}
       </dl>
       <div class="grid2">
-        <form class="box" data-form="grant"><h3>Give a plan</h3>
-          <p class="meta" style="margin:0 0 8px">Free of charge, on top of anything they pay for.</p>
-          <div class="actions"><select name="plan" style="width:auto"><option value="none">No plan</option><option value="plus" ${u.comp_plan === "plus" ? "selected" : ""}>Plus</option><option value="pro" ${u.comp_plan === "pro" ? "selected" : ""}>Pro</option></select>
-          <select name="days" style="width:auto"><option value="0">no end date</option><option value="7">for 7 days</option><option value="30">for 30 days</option><option value="90">for 90 days</option><option value="365">for a year</option></select>
-          <button class="btn primary">Save</button></div>
-          ${u.comp_plan ? `<p class="meta" style="margin:6px 0 0">Now: ${esc(u.comp_plan)}${u.comp_until ? ` until ${when(u.comp_until)}` : ", no end date"}</p>` : ""}</form>
+        <form class="box" data-form="grant"><h3>Subscriber level</h3>
+          ${u.role === "owner" ? `<p class="meta" style="margin:0">Owners always have Pro.</p>` : `
+          <p class="meta" style="margin:0 0 8px">Give Plus or Pro free of charge. It stacks with anything they pay for${u.stripe_status && ["active", "trialing", "past_due"].includes(u.stripe_status) ? `; they also pay for <b>${esc(u.stripe_plan)}</b> through Stripe (change or cancel that in Stripe)` : ""}.</p>
+          <div class="seg" role="radiogroup" aria-label="Level">${["none", "plus", "pro"].map((p) => `<label><input type="radio" name="plan" value="${p}" ${(u.comp_plan || "none") === p ? "checked" : ""}><span>${p === "none" ? "Free" : p === "plus" ? "Plus" : "Pro"}</span></label>`).join("")}</div>
+          <div class="actions" style="margin-top:8px"><select name="span" style="width:auto" aria-label="For how long">
+            <option value="0">Unlimited</option><option value="m1">1 month</option><option value="m3">3 months</option><option value="m6">6 months</option>
+            <option value="m12">1 year</option><option value="m24">2 years</option><option value="m36">3 years</option><option value="custom">Custom…</option></select>
+            <span class="custom actions" hidden><input name="n" type="number" min="1" max="120" value="1" style="width:5em" aria-label="How many"><select name="unit" style="width:auto" aria-label="Unit"><option value="1">months</option><option value="12">years</option></select></span>
+            <button class="btn primary">Save</button></div>
+          <p class="meta" style="margin:6px 0 0">Now: ${u.comp_plan ? `${esc(u.comp_plan === "pro" ? "Pro" : "Plus")} free, ${u.comp_until ? `until ${when(u.comp_until)}` : "unlimited"}` : "nothing given"}</p>`}</form>
         <form class="box" data-form="note"><h3>Note (only admins see it)</h3>
           <textarea class="note" name="note" maxlength="500" placeholder="e.g. KRGV newsroom, comped for the pilot">${esc(u.note)}</textarea>
           <div class="actions" style="margin-top:6px"><button class="btn">Save note</button></div></form>
       </div>
+      ${meta.viewer_owner && u.role !== "owner" ? `<div class="box" style="margin:0 0 12px;padding:10px 14px"><h3 style="margin:2px 0 4px">Admin access</h3>
+        <p class="meta" style="margin:0 0 8px">${u.role === "admin" ? "Can sign in to this admin with Google: approve stations, manage users. Only owners can change this." : "Admins sign in here with Google to approve stations and manage users. Only owners can grant it."}</p>
+        <button class="btn ${u.role === "admin" ? "danger" : ""}" data-a="${u.role === "admin" ? "remove-admin" : "make-admin"}">${u.role === "admin" ? "Remove admin" : "Make admin"}</button></div>` : ""}
       <div class="actions">
         <button class="btn" data-a="link">${meta.reset_mail ? "Email a sign-in link" : "Make a sign-in link"}</button>
         <button class="btn" data-a="signout">Sign out everywhere</button>
@@ -331,9 +345,13 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       try { return await api(`/api/admin/users/${id}`, { method: "POST", body: JSON.stringify(body) }); }
       catch (x) { er.textContent = x.message; er.hidden = false; return null; }
     };
+    back.addEventListener("change", (e) => {
+      if (e.target.name === "span") back.querySelector(".custom").hidden = e.target.value !== "custom";
+    });
     back.addEventListener("submit", async (e) => {
       e.preventDefault(); const f = e.target;
-      const r = f.dataset.form === "grant" ? await act({ action: "grant", plan: f.plan.value, days: +f.days.value })
+      const span = f.span?.value, months = span === "custom" ? (+f.n.value || 1) * +f.unit.value : span?.startsWith("m") ? +span.slice(1) : 0;
+      const r = f.dataset.form === "grant" ? await act({ action: "grant", plan: f.plan.value, months })
         : await act({ action: "note", note: f.note.value });
       if (r) { back.remove(); document.removeEventListener("keydown", onKey); userModal(id); }
     });
@@ -342,7 +360,7 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       const b = e.target.closest("[data-a]"); if (!b) return;
       const a = b.dataset.a;
       if (a === "close") return close();
-      const confirmLabel = { signout: "Sign them out?", "clear-password": "Remove password?", disable: "Turn off?", delete: "Delete for good?" }[a];
+      const confirmLabel = { "make-admin": "Make admin?", "remove-admin": "Remove admin?", signout: "Sign them out?", "clear-password": "Remove password?", disable: "Turn off?", delete: "Delete for good?" }[a];
       if (confirmLabel && !armed(b, confirmLabel)) return;
       b.disabled = true;
       const r = await act({ action: a, email: a === "link" && meta.reset_mail });

@@ -71,17 +71,38 @@ Always Pro: owners (`JAFO_ADMIN_EMAILS`), admins, the edge (jafo.local sends its
    `JAFO_APPLE_ENV=Production`. Apple keeps 15% (Small Business Program) to 30%. US apps may also link out to
    web checkout instead of using in-app purchase; check current App Review rules before choosing.
 
-## User administration (`/admin` → Users)
+## User administration (`/admin` → User manager)
 
-Any admin (owners + the Admins tab) can:
+Getting there: owners and admins see an **Admin** link and an Admin section in the Briefing menu (User manager,
+Station requests, Stations; owners also Admins and the Operator console). Signing in to your JAFO account with
+Google is enough: a verified owner/admin account opens `/admin` without the separate admin sign-in.
+
+**Roles.** Owners = `JAFO_ADMIN_EMAILS` (hub .env). **Only an owner can make or remove an admin** (User manager →
+Manage → Make admin, or the Admins tab; the API refuses everyone else). Roles and owner Pro only count for a
+verified address (Google or an emailed link), so a password sign-up with someone else's email gets nothing, and
+the real owner's first Google sign-in wipes that password and ends its sessions.
+
+**Subscriber level** (what /account and the list show): Free, Plus or Pro from what the account pays for or was
+given; owners are always Pro. In login mode a free account still *sees* everything, but its level stays Free.
+
+Any admin can:
 * search by email, name or note; filter Everyone / Seen this week / New this week / Paying / On trial / Granted / Turned off; export CSV
-* **Give a plan** (Plus or Pro, no end date or 7/30/90/365 days) free of charge, on top of anything they pay for
+* **Set the subscriber level**: give Plus or Pro free for 1/3/6 months, 1/2/3 years, a custom number of months or
+  years, or unlimited; Free takes the gift away. It stacks with anything they pay for (change or cancel a paid
+  Stripe plan in Stripe).
 * **Make a sign-in link** (24 h, lands on "choose a new password"; emailed instead once Resend is set up)
 * **Sign out everywhere**, **Remove password**, **Turn off account** (signs them out, blocks sign-in), **Delete**
   (refused while a Stripe/App Store subscription is live: cancel it first)
 * see sign-in method, email verified, Stripe/App Store state (link to the Stripe customer), and the admin history
 Every action is in `user_admin_log` and the jafo-web journal (`user admin <who> <action> <email>`).
 Sessions carry `users.session_ver`; bumping it (sign out everywhere, turn off, new password) ends old cookies.
+
+## Upgrade / downgrade (subscribers, on /account)
+
+Plan tiles Free / Plus / Pro with Upgrade / Downgrade buttons (`POST /api/billing/change {plan}`): Plus <-> Pro
+switches the Stripe subscription in place (prorated); Free sets cancel-at-period-end (they keep the plan until then,
+`users.cancel_at`), and picking a paid plan again undoes it; no subscription yet -> Checkout. Buttons stay disabled
+("Paid plans open soon") until Stripe is configured; App Store subscribers are sent to iPhone Settings.
 
 ## Operations
 

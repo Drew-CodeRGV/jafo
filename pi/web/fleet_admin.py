@@ -98,7 +98,8 @@ def _who() -> str:
             return _signer.loads(raw, max_age=A._ADMIN_COOKIE_MAX_AGE)
         except BadSignature:
             pass
-    return "token"
+    acct = A._account_admin_email(request)   # signed in to their JAFO account as an owner/admin
+    return acct or "token"
 
 
 def _need_admin():
@@ -202,6 +203,11 @@ def google_callback():
         conn.close()
     resp = _login_response(email, st.get("next") or "/admin")
     resp.delete_cookie("jafo_oauth")
+    try:   # the same Google sign-in also signs them into their JAFO account (Owner/Admin on /account)
+        import billing
+        billing.attach_session(resp, email, claims.get("name"))
+    except Exception as e:
+        A.app.logger.warning("admin -> account session failed: %s", e)
     return resp
 
 
@@ -432,6 +438,8 @@ def admin_station_status(nid: int):
 @bp.route("/api/admin/admins", methods=["GET", "POST", "DELETE"])
 def admin_admins():
     _need_admin()
+    if request.method != "GET" and _who() not in OWNERS:
+        return jsonify({"error": "Only an owner can add or remove admins."}), 403
     conn = _db()
     try:
         if request.method == "POST":
@@ -454,4 +462,4 @@ def admin_admins():
     out = [{"email": e, "owner": True, "added_by": "hub .env", "added_at": None, "last_login_at": None}
            for e in sorted(OWNERS) if e not in seen]
     out += [{**r, "owner": r["email"] in OWNERS} for r in rows]
-    return jsonify({"admins": out})
+    return jsonify({"admins": out, "viewer_owner": _who() in OWNERS})

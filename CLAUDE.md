@@ -383,6 +383,10 @@ Gotchas:
   Free tier, any signed-in account = `JAFO_SIGNIN_LEVEL`, default 2) | `paid` (`JAFO_PAYWALL=1` = old spelling).
   Admin **Users** tab (`/admin#users`, `/api/admin/users*`): grant plan (`comp_plan/comp_until`), turn off, sign out
   everywhere (`session_ver` in the cookie), sign-in link, delete; logged to `user_admin_log`.
+  Roles: owners (`JAFO_ADMIN_EMAILS`) and admins (`admin_users`); only owners add/remove admins. A verified account
+  session of an owner/admin passes `A._admin_ok` (`_account_admin_email`), so the Briefing's Admin menu needs no
+  second sign-in. `billing.tier(u)` = subscriber level (shown on /account + User manager), separate from access
+  level; owner/comp perks need `email_verified`. Self-serve plan change: `/api/billing/change`.
   Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
   (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.

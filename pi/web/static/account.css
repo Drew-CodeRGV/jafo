@@ -65,3 +65,21 @@ dl.kv dt { color: var(--ink-3); }
 dl.kv dd { margin: 0; font-weight: 600; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .row .btn { width: auto; flex: 1 1 200px; }
+
+/* account: who + subscriber level + plan tiles */
+.who { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.who h2 { margin: 0; overflow-wrap: anywhere; }
+.sub { color: var(--ink-3); font-size: 15px; margin: 2px 0 0; }
+.role-badge { flex: none; background: #7a3cf0; color: #fff; font: 750 13px var(--f-body); letter-spacing: .02em; padding: 5px 12px; border-radius: 999px; }
+.lvl { display: inline-block; font: 750 13.5px var(--f-body); padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--ink-2); }
+.lvl-1 { color: var(--accent); } .lvl-2 { background: var(--accent); color: var(--accent-ink); }
+.tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .tiers { grid-template-columns: 1fr; } }
+.tier { border: 1px solid var(--rule); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.tier.cur { border: 2px solid var(--accent); }
+.tier .tn { font: 750 19px var(--f-display); }
+.tier .tp { font-weight: 700; }
+.tier .tw { color: var(--ink-3); font-size: 14px; flex: 1; margin-bottom: 8px; }
+.tier .btn { min-height: 42px; font-size: 15px; padding: 8px 12px; }
+.tcur { text-align: center; font-weight: 700; color: var(--ok); padding: 9px 0; }
+.tcur.dim { color: var(--ink-3); font-weight: 600; }

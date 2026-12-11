@@ -123,7 +123,7 @@ def _db():
                          ("apple_status", "TEXT"), ("apple_expires", "INTEGER"),
                          ("disabled", "INTEGER DEFAULT 0"), ("session_ver", "INTEGER DEFAULT 0"),
                          ("comp_plan", "TEXT"), ("comp_until", "INTEGER"), ("admin_note", "TEXT"),
-                         ("last_seen_at", "INTEGER"), ("signup_method", "TEXT")):
+                         ("last_seen_at", "INTEGER"), ("signup_method", "TEXT"), ("cancel_at", "INTEGER")):
             if col not in have:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {typ}")
         conn.execute("CREATE TABLE IF NOT EXISTS user_admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, "
@@ -184,12 +184,16 @@ def current_user(req=None) -> dict | None:
     return row
 
 
-def _user_level(u: dict | None) -> int:
+def tier(u: dict | None) -> int:
+    """Subscriber level: what the account pays for or was given (owners/comp = Pro). Ignores the
+    free access a sign-in gets in login mode, so it is the level shown on accounts."""
     if not u:
         return 0
-    if u["email"] in COMP or u["email"] in F.OWNERS:
+    # Owner/comp emails only count once the address is proven (Google or an emailed link), so a
+    # password sign-up with someone else's address gets nothing.
+    if (u["email"] in COMP or u["email"] in F.OWNERS) and u.get("email_verified"):
         return 2
-    lv, now = SIGNIN_LEVEL, time.time()
+    lv, now = 0, time.time()
     if u.get("comp_plan") in PLANS and (not u.get("comp_until") or u["comp_until"] > now):
         lv = max(lv, PLANS[u["comp_plan"]])
     if u.get("status") in LIVE_STATUS and (u.get("period_end") or 0) + GRACE > now:
@@ -197,6 +201,54 @@ def _user_level(u: dict | None) -> int:
     if u.get("apple_status") == "active" and (u.get("apple_expires") or 0) + GRACE > now:
         lv = max(lv, PLANS.get(u.get("apple_plan") or "free", 0))
     return lv
+
+
+def _user_level(u: dict | None) -> int:
+    return max(SIGNIN_LEVEL, tier(u)) if u else 0
+
+
+def role(email: str | None) -> str | None:
+    """'owner' (JAFO_ADMIN_EMAILS), 'admin' (added by an owner in the admin), or None."""
+    email = (email or "").lower()
+    if not email:
+        return None
+    if email in F.OWNERS:
+        return "owner"
+    conn = A.get_db()
+    try:
+        r = conn.execute("SELECT 1 FROM admin_users WHERE email = ?", (email,)).fetchone()
+    except Exception:
+        r = None
+    finally:
+        conn.close()
+    return "admin" if r else None
+
+
+def account_admin_email(req=None) -> str:
+    """The signed-in account's email if it is a verified owner/admin, else ''."""
+    u = current_user(req)
+    if not u or not u.get("email_verified"):
+        return ""
+    return u["email"] if role(u["email"]) else ""
+
+
+def tier_source(u: dict | None) -> str:
+    """Why the account has its subscriber level, in words."""
+    if not u:
+        return ""
+    now = time.time()
+    if u["email"] in F.OWNERS and u.get("email_verified"):
+        return "Owner: always Pro"
+    if u["email"] in COMP and u.get("email_verified"):
+        return "Complimentary Pro"
+    if _apple_live(u):
+        return "App Store subscription"
+    if u.get("status") in LIVE_STATUS and (u.get("period_end") or 0) + GRACE > now and u.get("plan") != "free":
+        return {"trialing": "Free trial", "past_due": "Payment problem"}.get(u.get("status"), "Subscription")
+    if u.get("comp_plan") in PLANS and (not u.get("comp_until") or u["comp_until"] > now):
+        return "Given by JAFO" + (" until " + time.strftime("%b %-d, %Y", time.localtime(u["comp_until"]))
+                                  if u.get("comp_until") else "")
+    return ""
 
 
 def _apple_live(u: dict | None) -> bool:
@@ -261,7 +313,11 @@ def me() -> dict:
             "has_password": bool((u or {}).get("password_hash")),
             "billed_by": ("apple" if _apple_live(u) else "stripe" if (u or {}).get("sub_id") and
                           (u or {}).get("status") in LIVE_STATUS else None),
-            "apple_account_token": (u or {}).get("apple_token") or ""}
+            "apple_account_token": (u or {}).get("apple_token") or "",
+            "role": role(u["email"]) if u and u.get("email_verified") else None, "tier": tier(u), "tier_name": PLAN_NAMES[tier(u)],
+            "tier_source": tier_source(u), "cancel_at": (u or {}).get("cancel_at"),
+            "sub_plan": (u or {}).get("plan") if (u or {}).get("status") in LIVE_STATUS else None,
+            "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"])}
 
 
 # ----------------------------------------------------------------------------- sign-in
@@ -290,8 +346,12 @@ def signed_in_response(email: str, name: str | None, dest: str, verified: bool =
         _upsert(conn, email, name)
         if verified:
             # Proof of the address: drop a password nobody ever verified, then mark verified.
+            # The first proof also ends every session opened before it (someone who signed up
+            # with this address and a password, before its owner showed up).
             conn.execute("UPDATE users SET password_hash = CASE WHEN COALESCE(email_verified, 0) = 0 "
-                         "THEN NULL ELSE password_hash END, email_verified = 1 WHERE email = ?", (email,))
+                         "THEN NULL ELSE password_hash END, session_ver = COALESCE(session_ver, 0) + "
+                         "CASE WHEN COALESCE(email_verified, 0) = 0 THEN 1 ELSE 0 END, "
+                         "email_verified = 1 WHERE email = ?", (email,))
         conn.execute("UPDATE users SET apple_token = ? WHERE email = ? AND apple_token IS NULL",
                      (str(uuid.uuid4()), email))
         conn.execute("UPDATE users SET signup_method = ? WHERE email = ? AND signup_method IS NULL",
@@ -305,6 +365,22 @@ def signed_in_response(email: str, name: str | None, dest: str, verified: bool =
     resp = make_response(redirect(dest or "/account"))
     set_session(resp, email, int(row["session_ver"] or 0))
     return resp
+
+
+def attach_session(resp, email: str, name: str | None = None) -> None:
+    """Also sign an admin's Google login into their JAFO account (creates it if needed)."""
+    email = email.strip().lower()
+    conn = _db()
+    try:
+        _upsert(conn, email, name)
+        conn.execute("UPDATE users SET email_verified = 1, signup_method = COALESCE(signup_method, 'google'), "
+                     "apple_token = COALESCE(apple_token, ?) WHERE email = ?", (str(uuid.uuid4()), email))
+        conn.commit()
+        row = conn.execute("SELECT disabled, session_ver FROM users WHERE email = ?", (email,)).fetchone()
+    finally:
+        conn.close()
+    if row and not row["disabled"]:
+        set_session(resp, email, int(row["session_ver"] or 0))
 
 
 def set_session(resp, email: str, ver: int) -> None:
@@ -531,7 +607,8 @@ def account():
     if not current_user():
         return redirect("/account/login?next=/account")
     return render_template("account.html", view="account", welcome=request.args.get("welcome") == "1",
-                           pw_saved=request.args.get("pw") == "1", **_ctx())
+                           pw_saved=request.args.get("pw") == "1", changed=request.args.get("changed", ""),
+                           comp=COMP, **_ctx())
 
 
 @bp.route("/api/me")
@@ -570,9 +647,12 @@ def checkout():
         if u.get("sub_id") and u.get("status") in LIVE_STATUS:
             sub = cli.v1.subscriptions.retrieve(u["sub_id"])
             item = sub["items"]["data"][0]
-            if item["price"]["id"] != PRICES[plan]:
-                sub = cli.v1.subscriptions.update(u["sub_id"], params={
-                    "items": [{"id": item["id"], "price": PRICES[plan]}], "proration_behavior": "create_prorations"})
+            if item["price"]["id"] != PRICES[plan] or sub.get("cancel_at_period_end"):
+                params = {"cancel_at_period_end": False}      # changing plan also undoes a pending cancel
+                if item["price"]["id"] != PRICES[plan]:
+                    params.update(items=[{"id": item["id"], "price": PRICES[plan]}],
+                                  proration_behavior="create_prorations")
+                sub = cli.v1.subscriptions.update(u["sub_id"], params=params)
                 _sync(conn, sub)
             return jsonify(ok=True, url="/account?welcome=1")
         cust = _customer(cli, conn, u)
@@ -590,6 +670,37 @@ def checkout():
         return jsonify(ok=True, url=s.url)
     finally:
         conn.close()
+
+
+@bp.route("/api/billing/change", methods=["POST"])
+def change_plan():
+    """Self-serve upgrade/downgrade from /account. Free = cancel at the end of the paid period
+    (they keep the plan until then); Plus/Pro = switch in place (prorated) or open Checkout."""
+    u = current_user()
+    if not u:
+        return jsonify(error="signin", login="/account/login?next=/account"), 401
+    plan = str((request.get_json(silent=True) or {}).get("plan") or "").lower()
+    if plan not in PLANS:
+        return jsonify(error="bad plan"), 400
+    if (u["email"] in F.OWNERS or u["email"] in COMP) and u.get("email_verified"):
+        return jsonify(error="included", message="This account always has Pro."), 409
+    if _apple_live(u):
+        return jsonify(error="apple", message="Your subscription is through the App Store. Change it in iPhone "
+                                              "Settings > your name > Subscriptions."), 409
+    live = bool(u.get("sub_id")) and u.get("status") in LIVE_STATUS
+    if plan == "free":
+        if not live:
+            return jsonify(ok=True, message="You're on Free.")
+        cli = _stripe()
+        conn = _db()
+        try:
+            _sync(conn, cli.v1.subscriptions.update(u["sub_id"], params={"cancel_at_period_end": True}))
+        finally:
+            conn.close()
+        return jsonify(ok=True, url="/account?changed=free")
+    if not STRIPE_KEY or not PRICES.get(plan):
+        return jsonify(error="soon", message="Subscriptions open soon."), 503
+    return checkout()
 
 
 @bp.route("/api/billing/portal", methods=["POST"])
@@ -628,9 +739,11 @@ def _sync(conn, sub) -> None:
     # An older, cancelled subscription must not overwrite a newer live one.
     if row["sub_id"] and row["sub_id"] != sub["id"] and status not in LIVE_STATUS:
         return
+    cancel_at = int(sub.get("cancel_at") or (period_end if sub.get("cancel_at_period_end") else 0)) or None
     conn.execute("UPDATE users SET stripe_customer_id = ?, sub_id = ?, plan = ?, status = ?, period_end = ?, "
-                 "trial_used = MAX(trial_used, ?) WHERE id = ?",
-                 (cust, sub["id"], plan if status in LIVE_STATUS else "free", status, int(period_end), trial, row["id"]))
+                 "trial_used = MAX(trial_used, ?), cancel_at = ? WHERE id = ?",
+                 (cust, sub["id"], plan if status in LIVE_STATUS else "free", status, int(period_end), trial,
+                  cancel_at if status in LIVE_STATUS else None, row["id"]))
     conn.commit()
 
 
@@ -814,7 +927,19 @@ def _describe(u: dict) -> dict:
         "stripe_plan": u.get("plan"), "stripe_status": u.get("status"), "period_end": u.get("period_end"),
         "apple_plan": u.get("apple_plan"), "apple_status": u.get("apple_status"),
         "apple_expires": u.get("apple_expires"), "note": u.get("admin_note") or "",
+        "role": role(u["email"]), "tier": tier(u), "tier_name": PLAN_NAMES[tier(u)],
+        "tier_source": tier_source(u), "cancel_at": u.get("cancel_at"),
     }
+
+
+def _add_months(ts: int, months: int) -> int:
+    """Same day-of-month N months later (clamped to the month's last day), local time."""
+    import calendar
+    t = time.localtime(ts)
+    y, m = divmod(t.tm_mon - 1 + months, 12)
+    y, m = t.tm_year + y, m + 1
+    d = min(t.tm_mday, calendar.monthrange(y, m)[1])
+    return int(time.mktime((y, m, d, t.tm_hour, t.tm_min, t.tm_sec, 0, 0, -1)))
 
 
 def _get_user(conn, uid: int) -> dict:
@@ -856,6 +981,7 @@ def admin_users():
     finally:
         conn.close()
     resp = jsonify(users=[_describe(r) for r in rows], total=total, stats=stats, mode=ACCESS,
+                   viewer_owner=_admin() in F.OWNERS,
                    signin_level=SIGNIN_LEVEL, reset_mail=bool(RESEND_KEY), stripe=bool(STRIPE_KEY),
                    stripe_test=STRIPE_KEY.startswith("sk_test"))
     resp.headers["Cache-Control"] = "no-store"
@@ -890,11 +1016,29 @@ def admin_user_action(uid: int):
             plan = str(d.get("plan") or "")
             if plan not in ("plus", "pro", "none"):
                 return jsonify(error="plan must be plus, pro or none"), 400
-            days = int(d.get("days") or 0)
-            until = int(time.time()) + days * 86400 if days > 0 and plan != "none" else None
+            # Free of charge for N months (12 = a year) or N days, or with no end (0 / missing).
+            months, days = int(d.get("months") or 0), int(d.get("days") or 0)
+            until, span = None, "no end date"
+            if plan != "none" and months > 0:
+                until = _add_months(int(time.time()), months)
+                span = f"{months // 12} year{'s' if months > 12 else ''}" if months % 12 == 0 else \
+                    f"{months} month{'s' if months > 1 else ''}"
+            elif plan != "none" and days > 0:
+                until, span = int(time.time()) + days * 86400, f"{days} days"
             conn.execute("UPDATE users SET comp_plan = ?, comp_until = ? WHERE id = ?",
                          (None if plan == "none" else plan, until, uid))
-            _log(conn, who, u, "grant", f"{plan}" + (f" for {days} days" if until else ""))
+            _log(conn, who, u, "grant", plan if plan == "none" else f"{plan}, {span}")
+        elif act in ("make-admin", "remove-admin"):
+            if who not in F.OWNERS:
+                return jsonify(error="Only an owner can change who is an admin."), 403
+            if u["email"] in F.OWNERS:
+                return jsonify(error="Owners are set in the hub .env (JAFO_ADMIN_EMAILS)."), 400
+            if act == "make-admin":
+                conn.execute("INSERT OR IGNORE INTO admin_users (email, added_by, added_at) VALUES (?, ?, ?)",
+                             (u["email"], who, int(time.time())))
+            else:
+                conn.execute("DELETE FROM admin_users WHERE email = ?", (u["email"],))
+            _log(conn, who, u, act)
         elif act in ("disable", "enable"):
             conn.execute("UPDATE users SET disabled = ?, session_ver = COALESCE(session_ver, 0) + ? WHERE id = ?",
                          (1 if act == "disable" else 0, 1 if act == "disable" else 0, uid))

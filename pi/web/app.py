@@ -559,7 +559,19 @@ def _admin_cookie_ok(req) -> bool:
 def _admin_ok(req) -> bool:
     if not ADMIN_TOKEN:
         return False  # no admin token configured = admin disabled
-    return _admin_token_in_request(req) or _admin_cookie_ok(req)
+    return _admin_token_in_request(req) or _admin_cookie_ok(req) or bool(_account_admin_email(req))
+
+
+def _account_admin_email(req) -> str:
+    """Hub: a JAFO account sign-in (billing.py) whose verified email is an owner or admin also
+    opens the admin, so the site's Admin menu works without a second sign-in."""
+    if _is_edge_node():
+        return ""
+    try:
+        import billing
+        return billing.account_admin_email(req)
+    except Exception:
+        return ""
 
 
 def _req_token(req) -> str:

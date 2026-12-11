@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
 <script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="/static/account.css?v=2">
+<link rel="stylesheet" href="/static/account.css?v=3">
 </head>
 <body>
 <main class="wrap narrow">
@@ -23,31 +23,71 @@
   {% if pw_saved %}<p class="ok" role="status"><b>Password saved.</b> You can sign in with your email and password now.</p>{% endif %}
   <p class="err" id="err" role="alert" hidden></p>
 
+  {% if changed == "free" %}<p class="ok" role="status"><b>Done.</b> You keep {{ me.sub_plan | capitalize }} until {% if me.cancel_at %}<span data-ts="{{ me.cancel_at }}"></span>{% else %}the end of this period{% endif %}, then you're on Free. You won't be charged again.</p>{% endif %}
+  {% set stripe_live = user.status in ("trialing", "active", "past_due") %}
   <div class="card">
-    {% if me.mode != "paid" and not user.sub_id and not user.apple_status %}<h2>Your JAFO account</h2>
-    <p style="margin:0 0 10px;color:var(--ink-2)">{% if me.mode == "login" %}Signing in opens up the radio audio, the live map and every incident.{% else %}You're signed in.{% endif %}</p>
-    {% else %}<h2>{{ me.plan | capitalize }} plan</h2>{% endif %}
-    <dl class="kv">
-      <dt>Signed in as</dt><dd>{{ user.email }}</dd>
-      {% if user.status %}<dt>Status</dt><dd>{{ {"trialing": "Free trial", "active": "Active", "past_due": "Payment problem — update your card", "canceled": "Cancelled", "unpaid": "Unpaid", "incomplete": "Waiting for payment"}.get(user.status, user.status) }}</dd>{% endif %}
-      {% if user.period_end and user.status in ("trialing", "active", "past_due") %}<dt>{{ "Trial ends" if user.status == "trialing" else "Renews" }}</dt><dd data-ts="{{ user.period_end }}"></dd>{% endif %}
-    </dl>
-    <div class="row">
-      {% if me.billed_by == "apple" %}<p class="note" style="margin:0;flex:1 1 100%">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
-      {% elif user.stripe_customer_id %}<button type="button" class="btn" id="portal">Manage billing</button>{% endif %}
-      {% if me.level < 2 and me.mode == "paid" %}<a class="btn primary" href="/pricing">{{ "Upgrade to Pro" if me.level == 1 else "See plans" }}</a>{% endif %}
+    <div class="who">
+      <div><h2>{{ user.name or user.email }}</h2>{% if user.name %}<p class="sub">{{ user.email }}</p>{% endif %}</div>
+      {% if me.role %}<span class="role-badge">{{ "Owner" if me.role == "owner" else "Admin" }}</span>{% endif %}
     </div>
+    <dl class="kv">
+      <dt>Subscriber level</dt><dd><span class="lvl lvl-{{ me.tier }}">{{ me.tier_name }}</span>{% if me.tier_source %} <span class="sub">{{ me.tier_source }}</span>{% endif %}</dd>
+      {% if stripe_live and user.status != "trialing" and not me.cancel_at %}<dt>Renews</dt><dd data-ts="{{ user.period_end }}"></dd>{% endif %}
+      {% if user.status == "trialing" and not me.cancel_at %}<dt>Trial ends</dt><dd data-ts="{{ user.period_end }}"></dd>{% endif %}
+      {% if user.status == "past_due" %}<dt>Payment</dt><dd style="color:var(--no)">Your last payment didn't go through. Update your card under Manage billing.</dd>{% endif %}
+      {% if me.cancel_at and stripe_live %}<dt>Ends</dt><dd><span data-ts="{{ me.cancel_at }}"></span>, then Free</dd>{% endif %}
+      {% if me.role %}<dt>Admin</dt><dd><a href="/admin">Open the admin</a>{% if me.role == "owner" %} · <a href="/admin#users">Users</a>{% endif %}</dd>{% endif %}
+    </dl>
+    {% if me.mode == "login" and me.tier < 2 %}<p class="note" style="margin:14px 0 0">Right now a free account opens everything on JAFO Live.</p>{% endif %}
   </div>
-  <p class="fine">{% if me.billed_by != "apple" %}Manage billing opens Stripe, where you can change your card, see invoices or cancel. · {% endif %}<a href="/account/password">{{ "Change password" if me.has_password else "Set a password" }}</a> · <a href="/account/logout">Sign out</a></p>
+
+  <div class="card">
+    <h2>Your plan</h2>
+    {% set fixed = me.role == "owner" or (user.email in comp and user.email_verified) %}
+    {% if fixed %}<p class="sub" style="margin:0 0 12px">{{ "As the owner" if me.role == "owner" else "This account" }} you always have Pro. Nothing to pay.</p>
+    {% elif me.billed_by == "apple" %}<p class="sub" style="margin:0 0 12px">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
+    {% elif not me.billing_ready %}<p class="sub" style="margin:0 0 12px">Paid plans open soon. You'll be able to upgrade or downgrade here any time.</p>{% endif %}
+    <div class="tiers">
+      {% for lv, key, name, price, what in [(0, "free", "Free", "$0", "Big stories and alerts"), (1, "plus", "Plus", "$5/mo", "Audio, the map, every incident"), (2, "pro", "Pro", "$11/mo", "Everything, plus Console and walls")] %}
+      {% set cur = (me.tier == lv) %}
+      <div class="tier{% if cur %} cur{% endif %}">
+        <div class="tn">{{ name }}</div><div class="tp">{{ price }}</div><div class="tw">{{ what }}</div>
+        {% if cur and not (me.cancel_at and lv > 0) %}<div class="tcur">Your plan</div>
+        {% elif cur and me.cancel_at %}<button type="button" class="btn" data-plan="{{ key }}" {% if fixed or not me.billing_ready %}disabled{% endif %}>Keep {{ name }}</button>
+        {% elif fixed or me.billed_by == "apple" %}<div class="tcur dim">{{ "Included" if lv < me.tier else "" }}</div>
+        {% elif lv == 0 and me.cancel_at %}<div class="tcur dim">From <span data-ts="{{ me.cancel_at }}"></span></div>
+        {% else %}<button type="button" class="btn{% if lv > me.tier %} primary{% endif %}" data-plan="{{ key }}" {% if not me.billing_ready %}disabled{% endif %}
+            {% if lv == 0 %}data-confirm="Downgrade to Free? Tap again"{% endif %}>{{ ("Upgrade to " if lv > me.tier else "Downgrade to ") ~ name }}</button>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="fine" style="margin:12px 0 0">Upgrades start right away and you pay only the difference for this month. Downgrading to Free keeps your plan until the end of the period you paid for.</p>
+    {% if user.stripe_customer_id and me.billed_by != "apple" %}<div class="row"><button type="button" class="btn" id="portal">Manage billing</button></div>{% endif %}
+  </div>
+  <p class="fine">{% if user.stripe_customer_id %}Manage billing opens Stripe: card, invoices, receipts. · {% endif %}<a href="/account/password">{{ "Change password" if me.has_password else "Set a password" }}</a> · <a href="/account/logout">Sign out</a></p>
 </main>
 <script>
 (() => {
   document.querySelectorAll("[data-ts]").forEach((el) => { el.textContent = new Date(+el.dataset.ts * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); });
-  const b = document.getElementById("portal"); if (!b) return;
-  b.addEventListener("click", async () => {
-    b.disabled = true;
+  const er = document.getElementById("err");
+  const fail = (m) => { er.textContent = m || "That didn't work. Please try again."; er.hidden = false; };
+  document.querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", async () => {
+    if (b.dataset.confirm && !b.dataset.armed) { b.dataset.armed = "1"; const t = b.textContent; b.textContent = b.dataset.confirm;
+      setTimeout(() => { delete b.dataset.armed; b.textContent = t; }, 4000); return; }
+    b.disabled = true; er.hidden = true;
+    try {
+      const r = await fetch("/api/billing/change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: b.dataset.plan }) });
+      const d = await r.json().catch(() => ({}));
+      if (d.url) { location.href = d.url; return; }
+      if (d.ok) { location.reload(); return; }
+      fail(d.message); b.disabled = false;
+    } catch (e) { fail(); b.disabled = false; }
+  }));
+  const p = document.getElementById("portal"); if (!p) return;
+  p.addEventListener("click", async () => {
+    p.disabled = true;
     try { const d = await (await fetch("/api/billing/portal", { method: "POST" })).json(); if (d.url) { location.href = d.url; return; } throw 0; }
-    catch (e) { const er = document.getElementById("err"); er.textContent = "Couldn't open billing. Please try again."; er.hidden = false; b.disabled = false; }
+    catch (e) { fail("Couldn't open billing. Please try again."); p.disabled = false; }
   });
 })();
 </script>
