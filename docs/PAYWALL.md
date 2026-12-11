@@ -24,6 +24,7 @@ Admin: the **Users** tab at `jafo.live/admin#users` (code in `billing.py`, UI in
 | Radio audio, every incident, story detail for all | | ✓ | ✓ |
 | Map, Near me, cameras, radar, units, radio wire, replay | | ✓ | ✓ |
 | Console (`/pro`) and walls (`/wall/*`) | | | ✓ |
+| Share stories (share sheet, Instagram-ready video/card) | | | ✓ |
 
 Always Pro: owners (`JAFO_ADMIN_EMAILS`), admins, the edge (jafo.local sends its node token),
 `JAFO_COMP_EMAILS` (comma list: press partners, friends). 7-day trial, once per account (`JAFO_TRIAL_DAYS`).
@@ -97,6 +98,14 @@ Any admin can:
 Every action is in `user_admin_log` and the jafo-web journal (`user admin <who> <action> <email>`).
 Sessions carry `users.session_ver`; bumping it (sign out everywhere, turn off, new password) ends old cookies.
 
+## Sharing is Pro-only
+
+`billing.can_share()`: subscriber level Pro (paid, granted, comp, owner), in every access mode (open/login don't
+count). Gates `share.json` and rendering a new `card.png`/`card.mp4` (402 `need: pro, what: share` -> the Pro upsell);
+cards already rendered, `og.png` and `/i/<id>` stay public so link previews of posts keep working. The hub's own
+jobs are exempt: social_post.py calls `http://127.0.0.1:8080` with no proxy headers (nginx always adds
+X-Forwarded-For, so this can't be spoofed from outside); so are the edge and node/admin tokens.
+
 ## Site access switch (owner)
 
 User manager → **Site access**: Everything open / Free account required / Paid plans (needs Stripe). Owner-only;
@@ -109,8 +118,8 @@ Not a plan and never sold. The owner always has it; only the owner can grant it 
 end). The person's email must be verified (Google or a sign-in link). Granted people also get Pro-level access.
 They switch it on themselves (switch in the /admin header, the Briefing menu, or /account); it lasts 12 h
 (cookie `jafo_full`). With it on, `/api/live/incidents/<id>`, `/api/live/radio` and `/api/live/units/<id>` return
-transcripts as spoken (masked words restored from `redact_json`), and a red "All content · unredacted" badge stays
-on screen. Never on walls, share cards or anything cached. Every unredacted API request is logged
+transcripts as spoken (masked words restored from `redact_json`), and a thin red line runs across the very
+top of every page while it is on. Never on walls, share cards or anything cached. Every unredacted API request is logged
 (`journalctl -u jafo-web | grep "full view"`); grants/revocations are in `user_admin_log`.
 
 ## Upgrade / downgrade (subscribers, on /account)

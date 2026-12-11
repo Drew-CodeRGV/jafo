@@ -543,8 +543,16 @@ def caption(d: dict) -> str:
 # -----------------------------------------------------------------------------
 # routes
 # -----------------------------------------------------------------------------
+def _need_pro_to_share():
+    """Sharing is a Pro feature (billing.can_share). 402 like the other plan gates."""
+    import billing
+    if not billing.can_share():
+        abort(A.app.make_response((jsonify(error="upgrade", need="pro", what="share", pricing="/pricing"), 402)))
+
+
 @bp.route("/api/live/incidents/<int:iid>/share.json")
 def share_info(iid: int):
+    _need_pro_to_share()
     d = _get(iid)
     return jsonify({
         "id": iid, "title": d["title"], "short_url": f"https://{_short(iid)}", "short": _short(iid),
@@ -566,7 +574,10 @@ def _send(path: Path, mime: str, name: str | None = None):
 
 @bp.route("/api/live/incidents/<int:iid>/card.png")
 def share_png(iid: int):
-    return _send(_ensure_png(_get(iid)), "image/png")
+    d = _get(iid)
+    if not _paths(d)["png"].exists():   # already-made cards stay public (link previews); making one is Pro
+        _need_pro_to_share()
+    return _send(_ensure_png(d), "image/png")
 
 
 @bp.route("/api/live/incidents/<int:iid>/og.png")
@@ -577,6 +588,8 @@ def share_og(iid: int):
 @bp.route("/api/live/incidents/<int:iid>/card.mp4")
 def share_mp4(iid: int):
     d = _get(iid)
+    if not _paths(d)["mp4"].exists():
+        _need_pro_to_share()
     p = _ensure_mp4(d)
     if not p:
         abort(404, description="no radio audio for this incident")

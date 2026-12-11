@@ -1,12 +1,13 @@
 /* jafo — the human-gated "All content" switch (billing.full_view). Only for the owner and people the
-   owner has identified (law enforcement, medical...). Shows a red badge while it's on, wires any
+   owner has identified (law enforcement, medical...). Shows a thin red line across the top while it's on, wires any
    [data-fullsw] toggle, exposes window.jafoFull.toggle(). Does nothing for everyone else. */
 (function () {
   "use strict";
-  const CSS = `.jfv{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:9999;display:flex;align-items:center;gap:8px;
-background:#b42318;color:#fff;border-radius:999px;padding:6px 6px 6px 12px;font:700 13px "Public Sans",system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.jfv button{font:700 12.5px "Public Sans",system-ui,sans-serif;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:999px;padding:5px 10px;cursor:pointer}
-.jfv button:focus-visible{outline:2px solid #fff;outline-offset:2px}`;
+  // A thin red line across the very top of the page while it's on (turn it off from the menu,
+  // /account or the /admin header switch).
+  const CSS = `.jfv{position:fixed;top:0;left:0;right:0;height:3px;background:#e5332a;z-index:2147483000;pointer-events:none;
+box-shadow:0 0 6px rgba(229,51,42,.55)}
+.jfv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`;
   let state = null;
   async function set(on) {
     const r = await fetch("/api/account/full", { method: "POST", credentials: "same-origin",
@@ -16,8 +17,8 @@ background:#b42318;color:#fff;border-radius:999px;padding:6px 6px 6px 12px;font:
   function badge() {
     const s = document.createElement("style"); s.textContent = CSS; document.head.appendChild(s);
     const b = document.createElement("div"); b.className = "jfv"; b.setAttribute("role", "status");
-    b.innerHTML = `<span title="Transcripts are shown as spoken: names, house numbers and plates">All content · unredacted</span><button type="button">Turn off</button>`;
-    b.querySelector("button").onclick = () => set(false);
+    b.title = "All content is on: transcripts are shown as spoken";
+    b.innerHTML = `<span class="jfv-sr">All content is on. Transcripts are shown unredacted.</span>`;
     document.body.appendChild(b);
   }
   function wire() {

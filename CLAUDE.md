@@ -391,7 +391,10 @@ Gotchas:
   `users.full_access` granted by an owner with a reason) + the viewer's `jafo_full` cookie. `live._full()` passes
   `full=True` into `_call_public` only from incident detail / radio / unit detail; never walls, share cards or
   caches (the pulse cache key includes it). **Site access switch**: `site_settings.access` (owner, /admin) overrides
-  `JAFO_ACCESS`; `billing._load_access()` refreshes the module globals each request.
+  `JAFO_ACCESS`; `billing._load_access()` refreshes the module globals each request. **Sharing is Pro-only** (`billing.can_share`,
+  subscriber level, any mode): `sharecard._need_pro_to_share()` on share.json and on rendering a new card; the hub's
+  social_post.py is exempt as a direct 127.0.0.1 call without proxy headers. All-content indicator = thin red line at
+  the top (`static/fullview.js`).
   Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
   (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
   Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.

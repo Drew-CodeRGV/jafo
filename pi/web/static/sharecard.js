@@ -62,6 +62,11 @@
     let info;
     try {
       const r = await fetch(`/api/live/incidents/${id}/share.json`, { signal: cur.abort.signal });
+      if (r.status === 402) {   // sharing is a JAFO Pro feature
+        close();
+        if (window.jafoUpsell) window.jafoUpsell("pro", "share"); else location.href = "/pricing?need=pro";
+        return;
+      }
       if (!r.ok) throw new Error(r.status);
       info = await r.json();
     } catch (e) {

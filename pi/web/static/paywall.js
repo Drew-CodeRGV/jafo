@@ -10,6 +10,7 @@
     radio: "The live radio wire comes with JAFO Plus.",
     more: "See every incident, not just the big stories, with JAFO Plus.",
     pro: "The Console and wall displays come with JAFO Pro.",
+    share: "Sharing stories, as Instagram-ready videos and links, comes with JAFO Pro.",
   };
   const SIGNIN_COPY = {
     map: "The live map, Near me and traffic cameras open up with a JAFO account.",
@@ -43,7 +44,7 @@
     const next = location.pathname + location.search + location.hash;
     const bg = document.createElement("div"); bg.className = "jpw-bg";
     const name = need === "pro" ? "JAFO Pro" : "JAFO Plus";
-    if (plan.gate === "signin") {   // JAFO_ACCESS=login: a free account is all it takes
+    if (plan.gate === "signin" && what !== "share") {   // sharing always needs Pro, not just an account   // JAFO_ACCESS=login: a free account is all it takes
       const lead = SIGNIN_COPY[what] || SIGNIN_COPY[need === "pro" ? "pro" : "more"];
       bg.innerHTML = `<div class="jpw" role="dialog" aria-modal="true" aria-labelledby="jpw-h">
         <h2 id="jpw-h">Sign in to keep going</h2>

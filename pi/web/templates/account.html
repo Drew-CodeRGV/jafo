@@ -55,7 +55,7 @@
     {% elif me.billed_by == "apple" %}<p class="sub" style="margin:0 0 12px">Billed through the App Store. Change or cancel it in iPhone <b>Settings › your name › Subscriptions</b>.</p>
     {% elif not me.billing_ready %}<p class="sub" style="margin:0 0 12px">Paid plans open soon. You'll be able to upgrade or downgrade here any time.</p>{% endif %}
     <div class="tiers">
-      {% for lv, key, name, price, what in [(0, "free", "Free", "$0", "Big stories and alerts"), (1, "plus", "Plus", "$5/mo", "Audio, the map, every incident"), (2, "pro", "Pro", "$11/mo", "Everything, plus Console and walls")] %}
+      {% for lv, key, name, price, what in [(0, "free", "Free", "$0", "Big stories and alerts"), (1, "plus", "Plus", "$5/mo", "Audio, the map, every incident"), (2, "pro", "Pro", "$11/mo", "Everything, plus Console, walls and sharing")] %}
       {% set cur = (me.tier == lv) %}
       <div class="tier{% if cur %} cur{% endif %}">
         <div class="tn">{{ name }}</div><div class="tp">{{ price }}</div><div class="tw">{{ what }}</div>
@@ -104,5 +104,6 @@
   });
 })();
 </script>
+<script src="/static/fullview.js?v=2" defer></script>
 </body>
 </html>

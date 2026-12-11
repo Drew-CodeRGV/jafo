@@ -315,6 +315,22 @@ def role(email: str | None) -> str | None:
     return "admin" if r else None
 
 
+def can_share(req=None) -> bool:
+    """Sharing stories (the share sheet, rendering a new card/video) is for Pro subscribers: subscriber
+    level Pro (paid, granted, comp, owner). Not the free access of open/login mode. Also the hub's own
+    jobs (social_post.py calls http://127.0.0.1:8080 with no proxy headers), the edge and node/admin tokens."""
+    req = req or request
+    try:
+        if A._is_edge_node() or (A._req_token(req) and (A._node_id_from_token(req) is not None or A._admin_token_in_request(req))):
+            return True
+        if req.remote_addr in ("127.0.0.1", "::1") and not req.headers.get("X-Forwarded-For") \
+                and not req.headers.get("X-Real-IP"):
+            return True
+    except Exception:
+        pass
+    return tier(current_user(req)) >= 2
+
+
 def account_admin_email(req=None) -> str:
     """The signed-in account's email if it is a verified owner/admin, else ''."""
     u = current_user(req)
@@ -409,7 +425,7 @@ def me() -> dict:
             "tier_source": tier_source(u), "cancel_at": (u or {}).get("cancel_at"),
             "sub_plan": (u or {}).get("plan") if (u or {}).get("status") in LIVE_STATUS else None,
             "billing_ready": bool(STRIPE_KEY and PRICES["plus"] and PRICES["pro"]),
-            "full_allowed": full_allowed(u), "full_on": full_view()}
+            "full_allowed": full_allowed(u), "full_on": full_view(), "can_share": can_share()}
 
 
 # ----------------------------------------------------------------------------- sign-in

@@ -453,12 +453,13 @@ textarea.mail { width: 100%; min-height: 230px; font: 400 14px/1.5 var(--f-body)
       const m = await (await fetch("/api/me", { credentials: "same-origin" })).json();
       if (!m.full_allowed) return;
       const sw = $("#fullsw"), cb = sw.querySelector("input"); cb.checked = !!m.full_on; sw.hidden = false;
-      cb.onchange = async () => { const r = await fetch("/api/account/full", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: cb.checked }) }); if (!r.ok) cb.checked = !cb.checked; };
+      cb.onchange = async () => { const r = await fetch("/api/account/full", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: cb.checked }) }); if (!r.ok) cb.checked = !cb.checked; else location.reload(); };
     } catch (e) {}
   })();
   load();
   const tab0 = document.querySelector(`[role=tab][data-t="${location.hash.slice(1)}"]`); if (tab0) tab0.click();
 })();
 </script>
+<script src="/static/fullview.js?v=2" defer></script>
 </body>
 </html>
