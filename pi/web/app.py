@@ -7291,6 +7291,8 @@ else:
     app.register_blueprint(_sharecard.bp)
     import billing as _billing  # noqa: E402  accounts, plans, Stripe, paywall (JAFO_PAYWALL)
     app.register_blueprint(_billing.bp)
+    import regionhost as _regionhost  # noqa: E402  <slug>.jafo.live region subdomains (JAFO_REGION_DOMAIN)
+    app.wsgi_app = _regionhost.Middleware(app.wsgi_app)
     try:  # web push alerts (needs pywebpush in the web venv)
         import push as _push  # noqa: E402
         app.register_blueprint(_push.bp)

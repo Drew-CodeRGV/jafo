@@ -62,6 +62,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import app as A
 import fleet_admin as F
+import regionhost as RH
 
 bp = Blueprint("billing", __name__)
 
@@ -267,6 +268,8 @@ def me() -> dict:
 
 def _next(default: str = "/account") -> str:
     n = (request.values.get("next") or "").strip()
+    if RH.safe_next(n):        # https://<region>.jafo.live/... (sign-in finishes on the apex)
+        return n
     return n if re.fullmatch(r"/(?!/)[\w\-./?=&%#]*", n or "x") else default
 
 
@@ -306,7 +309,8 @@ def signed_in_response(email: str, name: str | None, dest: str, verified: bool =
 
 def set_session(resp, email: str, ver: int) -> None:
     resp.set_cookie(COOKIE, _signer.dumps({"e": email, "v": ver}, salt="jafo-user"), max_age=COOKIE_AGE,
-                    httponly=True, secure=F._cookie_secure(), samesite="Lax")
+                    httponly=True, secure=F._cookie_secure(), samesite="Lax",
+                    domain=RH.cookie_domain(request.host))   # one sign-in for every <region>.jafo.live
 
 
 @bp.route("/account/login")
@@ -329,8 +333,12 @@ def google_start():
         "scope": "openid email profile", "state": state, "nonce": nonce, "prompt": "select_account",
     })
     resp = make_response(redirect("https://accounts.google.com/o/oauth2/v2/auth?" + q))
-    resp.set_cookie("jafo_oauth", _signer.dumps({"s": state, "n": nonce, "next": _next(), "mode": "user"}),
-                    max_age=600, httponly=True, secure=F._cookie_secure(), samesite="Lax")
+    nxt = _next()
+    if RH.host_region(request.host) and nxt.startswith("/"):
+        nxt = f"https://{request.host.split(':')[0]}{nxt}"   # the callback runs on the apex
+    resp.set_cookie("jafo_oauth", _signer.dumps({"s": state, "n": nonce, "next": nxt, "mode": "user"}),
+                    max_age=600, httponly=True, secure=F._cookie_secure(), samesite="Lax",
+                    domain=RH.cookie_domain(request.host))
     return resp
 
 
@@ -493,6 +501,8 @@ def email_verify():
 def logout():
     resp = make_response(redirect("/pricing" if ACCESS == "paid" else "/"))
     resp.delete_cookie(COOKIE, samesite="Lax")
+    if RH.cookie_domain(request.host):
+        resp.delete_cookie(COOKIE, samesite="Lax", domain=RH.cookie_domain(request.host))
     return resp
 
 

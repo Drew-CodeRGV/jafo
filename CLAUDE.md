@@ -425,4 +425,13 @@ Gotchas:
   `https://jafo.live/admin/auth/google/callback` on the OAuth client. Signing in sets
   the existing `jafo_admin` cookie, so every older admin endpoint works too.
   Runbook: `docs/STATIONS_ADMIN.md`.
-
+- **Region subdomains (hub):** `pi/web/regionhost.py` (WSGI middleware wrapped in app.py). Off until
+  `JAFO_REGION_DOMAIN=jafo.live`. Then `<slug>.jafo.live` serves that region: `/`, `/map`, `/pro`, `/about`,
+  `/build`, `/join`, `/wall[/<name>]`, `/v/<name>` are rewritten to `/live/<slug>/...`; `/live/<slug>/...` still works
+  (installed PWAs + the service worker, scope `/live/`); `/api/live/*` without `?region=` defaults to the host's region
+  (`live._region` reads `environ["jafo.region"]`); `/admin`, `/ops`, `/fleet` bounce to the apex. The `jafo_user` and
+  `jafo_oauth` cookies get `Domain=jafo.live` so one sign-in covers every region (Google callback stays on the apex;
+  `next` may be an absolute `https://<region>.jafo.live/...`). `JAFO_REGION_REDIRECT=1` sends `jafo.live/`, `/live`,
+  `/live/<slug>/...` pages (not `?source=pwa`) and `/i/<id>` to the subdomain (302). DNS is GoDaddy: wildcard
+  `*` A -> 52.206.80.232; certs via `sudo bash scripts/region-domains.sh` (adds names to nginx + `certbot --expand`,
+  HTTP-01; re-run per new region). Edges (jafo.local) never set it.

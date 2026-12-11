@@ -610,9 +610,12 @@ SHORT_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 def short_link(iid: int):
     d = _get(iid)
     target = f"/live/{d['region']}#i/{iid}"
+    import regionhost as RH
+    if RH.enabled() and RH.REDIRECT_OLD:
+        target = RH.region_url(d["region"], f"/#i/{iid}")
     desc = (d["summary"] or _units_line(d) or "Live from local police, fire and EMS radio.")[:280]
     resp = A.app.make_response(render_template_string(
         SHORT_PAGE, d=d, desc=desc, base=PUBLIC_URL, short_url=f"https://{_short(iid)}",
-        target=target, target_abs=PUBLIC_URL + target, video_ready=_paths(d)["mp4"].exists()))
+        target=target, target_abs=target if target.startswith("http") else PUBLIC_URL + target, video_ready=_paths(d)["mp4"].exists()))
     resp.headers["Cache-Control"] = "public, max-age=300"
     return resp

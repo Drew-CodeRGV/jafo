@@ -30,6 +30,7 @@ from flask import Blueprint, abort, jsonify, redirect, render_template, request
 
 import app as A  # the main Flask module (already fully imported when this loads)
 import billing as B  # plans + paywall (JAFO_PAYWALL)
+import regionhost as RH  # <slug>.jafo.live
 from newsworthy import news_score
 import geoip
 
@@ -54,6 +55,11 @@ def _db():
 
 
 def _region(conn, slug: str | None):
+    if not slug:   # on a region subdomain (rgv.jafo.live) the host names the region
+        try:
+            slug = request.environ.get("jafo.region")
+        except RuntimeError:
+            pass
     if slug:
         r = conn.execute("SELECT * FROM regions WHERE slug = ?", (slug,)).fetchone()
         if r:
@@ -304,6 +310,8 @@ def live_root():
     conn.close()
     if not r.get("slug"):
         abort(404)
+    if RH.enabled() and RH.REDIRECT_OLD:
+        return redirect(RH.region_url(r["slug"]))
     return redirect(f"/live/{r['slug']}")
 
 
