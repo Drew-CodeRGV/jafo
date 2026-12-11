@@ -146,6 +146,11 @@ Station owners get the switch too, but only for their own region (while their st
 there are no accounts: the station operator's switch is in the Briefing menu (Station section) and the hub
 returns unredacted text to that station's token only for its own region.
 
+With all content on, every story the public sees moderated (sensitive/softened, or with a name, house number,
+plate etc. masked in its radio traffic: incident `moderated` flag from `live._attach_list_extras` / detail) gets a
+thick red outline on the Briefing cards, the map list and the Console queue + River. The rule lives in
+`static/fullview.js`, so nobody else ever sees it.
+
 ## Upgrade / downgrade (subscribers, on /account)
 
 Plan tiles Free / Plus / Pro with Upgrade / Downgrade buttons (`POST /api/billing/change {plan}`): Plus <-> Pro

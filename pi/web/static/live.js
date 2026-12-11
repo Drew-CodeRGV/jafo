@@ -317,7 +317,7 @@ function incRow(it) {
   const units = respStrip(it);
   const faded = ["ended", "quiet"].includes(it.status) ? " faded" : "";
   const dist = it.distance_mi != null ? ` · ${it.distance_mi} mi` : "";
-  return `<div class="row${faded}" data-inc="${it.id}" tabindex="0">
+  return `<div class="row${faded}${it.moderated ? " mod" : ""}" data-inc="${it.id}" tabindex="0">
     ${kico(it.kind)}
     <div class="main"><div class="t">${esc(it.title)}</div><div class="s">${esc(it.location || it.city || "Location not given")}${dist}</div></div>
     <div class="meta"><div>${S.filters.window === "active" && !S.replay ? ago(it.first_at) : fmtTime(it.last_at)}</div><div class="u">${units}</div></div>

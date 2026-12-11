@@ -7,7 +7,10 @@
   // /account or the /admin header switch).
   const CSS = `.jfv{position:fixed;top:0;left:0;right:0;height:3px;background:#e5332a;z-index:2147483000;pointer-events:none;
 box-shadow:0 0 6px rgba(229,51,42,.55)}
-.jfv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`;
+.jfv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* stories the public sees moderated/redacted (incident "moderated" flag): thick red outline */
+.card.mod,.row.mod,tr.mod,.bar.mod{outline:4px solid #e5332a!important;outline-offset:-2px}
+tr.mod>td:first-child{box-shadow:inset 4px 0 0 #e5332a}`;
   let state = null;
   async function set(on) {
     const r = await fetch("/api/account/full", { method: "POST", credentials: "same-origin",

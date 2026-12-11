@@ -514,7 +514,7 @@ function distChip(i) {
 function card(i) {
   const d = S.detail.get(i.id), open = S.open.has(i.id), heli = airOver(i.id);
   const svc = SVC_LABEL[i.service] || "Radio";
-  return `<article class="card k-${esc(kk(i.kind))}${open ? " open" : ""}${i.closed ? " closed" : ""}${(SEV[i.severity] || 0) >= 3 && !i.closed ? " sev" : ""}" id="story-${i.id}" data-id="${i.id}">
+  return `<article class="card k-${esc(kk(i.kind))}${i.moderated ? " mod" : ""}${open ? " open" : ""}${i.closed ? " closed" : ""}${(SEV[i.severity] || 0) >= 3 && !i.closed ? " sev" : ""}" id="story-${i.id}" data-id="${i.id}">
     <div class="c-head" data-toggle="${i.id}" role="button" tabindex="0" aria-expanded="${open}">
       <div class="c-main">
         <div class="c-eye">${kico(i.kind)}<span>${esc(KIND_LABEL[i.kind] || "Other")}</span>${svc !== KIND_LABEL[i.kind] && svc !== "Other" ? `<span class="dot">·</span><span>${esc(svc)}</span>` : ""}<span class="dot">·</span><time>${esc(i.closed ? "ended " + fmtTime(i.last_at) : ago(i.last_at))}</time></div>

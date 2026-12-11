@@ -663,6 +663,10 @@ def _attach_list_extras(conn, items):
     for r in conn.execute(f"""SELECT incident_id, start_time FROM calls WHERE incident_id IN ({q})
                               ORDER BY start_time""", ids):
         times[r["incident_id"]].append(int(r["start_time"]))
+    # "moderated": the public sees this story softened or with words hidden (sensitive call, or a name /
+    # address / plate masked in its radio traffic). The all-content view outlines these in red.
+    masked = {r[0] for r in conn.execute(f"""SELECT DISTINCT incident_id FROM calls WHERE incident_id IN ({q})
+                                             AND redact_json IS NOT NULL AND redact_json NOT IN ('', '[]')""", ids)}
     stages = defaultdict(dict)
     for r in conn.execute(f"""SELECT incident_id, status, MIN(at) at FROM unit_events WHERE incident_id IN ({q})
                               AND status IN ('dispatched','en_route','on_scene','transporting','cleared')
@@ -685,6 +689,7 @@ def _attach_list_extras(conn, items):
         else:
             it["last_line"] = None
         it["unit_list"] = units.get(it["id"], [])[:12]
+        it["moderated"] = bool(it.get("sensitive") or it.get("softened") or it["id"] in masked)
 
 
 SEV_WEIGHT = {"critical": 40, "high": 25, "medium": 10, "moderate": 10, "low": 3}
@@ -821,6 +826,7 @@ def api_incident(iid: int):
     d["timeline"] = [_call_public(c, owner, full=full) for c in calls]
     if full:
         d["unredacted"] = True
+    d["moderated"] = bool(d.get("sensitive") or d.get("softened") or any(_jl(c["redact_json"]) for c in calls))
     d["duration_sec"] = int(sum((c["duration_sec"] or 0) for c in calls))
     units = conn.execute("""
         SELECT u.id, u.callsign, u.service, u.role, u.status, u.status_since, u.incident_id,

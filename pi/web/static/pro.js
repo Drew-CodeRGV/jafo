@@ -422,7 +422,7 @@ function renderQueue() {
     const u = unitTotal(i), ac = airOver(i.id);
     const fresh = !S.firstLoad && !S.seenInc.has(i.id + ":" + i.last_at);
     const ll = S.lines && i.last_line ? `<div class="qll" title="${esc(i.last_line.channel || "")} · ${fmtTime(i.last_line.at)}">${respStrip(i, 4)}<span class="tm">${fmtTime(i.last_line.at)}</span>${rich(i.last_line.text)}</div>` : "";
-    return `<tr data-inc="${i.id}" class="${S.selInc === i.id ? "sel" : ""} ${S.focus === "queue" && n === S.cur.queue ? "cur" : ""} ${i.closed ? "closed" : ""} ${fresh ? "fresh" : ""}">
+    return `<tr data-inc="${i.id}" class="${i.moderated ? "mod " : ""}${S.selInc === i.id ? "sel" : ""} ${S.focus === "queue" && n === S.cur.queue ? "cur" : ""} ${i.closed ? "closed" : ""} ${fresh ? "fresh" : ""}">
       <td class="stc">${incSt(i.status, true)}</td>
       <td>${kico(i.kind)}</td>
       <td><div class="qt">${esc(i.title)}</div>
@@ -740,7 +740,7 @@ function rvBar(x, X, LH, W) {
   const cap = done ? `<i class="rcap" style="left:${(solidW - 1).toFixed(1)}px"></i>` : "";
   const badges = x.air.slice(0, 2).map((h) => `<em class="abadge${h.circling || h.live ? " live" : ""}" data-air="${esc(h.hex)}">${acSvg(h)}${esc(acName(h))}${h.circled ? " circling" : ""}</em>`).join("");
   const sel = S.selInc === i.id, cur = S.focus === "river" && S.rv.order?.[S.cur.river] === i.id;
-  return `<div class="bar kc-${k}${done ? " done" : " open"}${i.severity === "high" ? " hi" : ""}${sel ? " sel" : ""}${cur ? " cur" : ""}" data-inc="${i.id}" style="left:${x.a.toFixed(1)}px;top:${top}px;width:${Math.max(w, 6).toFixed(1)}px">
+  return `<div class="bar kc-${k}${i.moderated ? " mod" : ""}${done ? " done" : " open"}${i.severity === "high" ? " hi" : ""}${sel ? " sel" : ""}${cur ? " cur" : ""}" data-inc="${i.id}" style="left:${x.a.toFixed(1)}px;top:${top}px;width:${Math.max(w, 6).toFixed(1)}px">
     <div class="body" style="width:${Math.max(solidW, 6).toFixed(1)}px">${segHtml}${ticks.join("")}${marks}</div>${tail}${cap}
     <span class="blab${x.inside ? "" : x.left ? " out outl" : " out"}" style="${x.inside ? (x.a < 0 ? `left:${(7 - x.a).toFixed(1)}px` : "") : x.left ? `right:${(w + 5).toFixed(1)}px;left:auto` : `left:${(Math.max(solidW, 6) + 5).toFixed(1)}px;max-width:${Math.max(60, W - x.a - Math.max(solidW, 6) - 8).toFixed(0)}px`}">${kico(k)}<b>${esc(i.title || i.type || "Incident")}</b>${i.sensitive ? '<em class="sens">Sensitive</em>' : ""}${badges}</span>
   </div>`;
