@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Newsreader:ital,opsz,wght@1,6..72,400..500&family=Public+Sans:wght@400..700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<link rel="stylesheet" href="/static/brief.css?v=5">
+<link rel="stylesheet" href="/static/brief.css?v=6">
 <script>
   try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
   window.JAFO_LIVE = {
@@ -34,6 +34,7 @@
     tz: {{ tz | tojson }},
     edge: {{ edge | tojson }},
     walls: {{ walls | list | tojson }},
+    plan: {{ (plan if plan is defined else none) | tojson }},
   };
 </script>
 </head>
@@ -55,6 +56,10 @@
       <a href="/live/{{ region_slug }}/map">Map</a>
       <a href="/live/{{ region_slug }}/pro">Pro</a>
       <a href="/live/{{ region_slug }}/wall/command">Walls</a>
+      {% if plan is defined and plan and plan.paywall %}
+        {% if plan.signed_in %}<a href="/account">Account</a>{% else %}<a href="/account/login?next=/live/{{ region_slug }}">Sign in</a>{% endif %}
+        {% if plan.level < 1 %}<a href="/pricing" class="up">Get Plus</a>{% endif %}
+      {% endif %}
     </nav>
     <div class="top-act">
       <button type="button" class="ibtn" id="btn-search" aria-label="Search stories" aria-expanded="false">
@@ -167,6 +172,7 @@
     </div>
 
     <div id="stream" class="stream" aria-live="polite"><div class="loading">Loading the stories…</div></div>
+    <div id="locked-note" class="locked-note" hidden></div>
 
     <footer class="foot">
       <p>JAFO listens to public-safety radio with its own receivers. Speech-to-text writes down each call, and an AI writes it in plain English and groups calls into stories. Locations are rounded to the block, private details are hidden, and transcripts can be wrong. Encrypted channels aren't heard. This is not an emergency service: call 911 if you need help.</p>
@@ -229,7 +235,8 @@
 <script src="/static/listeners.js?v=2"></script>
 <script src="/static/radar.js?v=2"></script>
 <script src="/static/sharecard.js?v=3"></script>
-<script src="/static/brief.js?v=5"></script>
+<script src="/static/paywall.js?v=1"></script>
+<script src="/static/brief.js?v=6"></script>
 <script src="/static/pwa-install.js?v=2" defer></script>
 </body>
 </html>

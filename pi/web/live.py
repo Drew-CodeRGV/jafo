@@ -29,6 +29,8 @@ import requests
 from flask import Blueprint, abort, jsonify, redirect, render_template, request
 
 import app as A  # the main Flask module (already fully imported when this loads)
+import billing as B  # plans + paywall (JAFO_PAYWALL)
+from newsworthy import news_score
 import geoip
 
 bp = Blueprint("live", __name__)
@@ -86,8 +88,17 @@ def _jl(s, default=None):
         return default if default is not None else []
 
 
+def _audio_ok() -> bool:
+    """May this viewer play radio audio? With the paywall on: Plus and up."""
+    return B.level() >= 1 if B.PAYWALL else A.PUBLIC_AUDIO
+
+
+def _free() -> bool:
+    return B.PAYWALL and B.level() < 1
+
+
 def _audio_url(row, owner: bool):
-    if not (owner or A.PUBLIC_AUDIO) or not row["opus_path"] or row["audio_deleted"]:
+    if not (owner or _audio_ok()) or not row["opus_path"] or row["audio_deleted"]:
         return None
     return f"/audio/{row['opus_path']}"
 
@@ -305,7 +316,8 @@ def _page_ctx(slug: str) -> dict:
         abort(404)
     return dict(region_slug=r["slug"], region_name=r["name"], region=dict(r),
                 regions=[dict(x) for x in regions], owner=_owner(), tz=str(A_TZ()),
-                audio=_owner() or A.PUBLIC_AUDIO, edge=False, walls=WALLS, concepts=CONCEPTS)
+                audio=_owner() or _audio_ok(), edge=False, walls=WALLS, concepts=CONCEPTS,
+                plan=B.me())
 
 
 @bp.route("/live/<slug>")
@@ -317,6 +329,8 @@ def live_page(slug: str):
 @bp.route("/live/<slug>/map")
 def live_map(slug: str):
     """The full-screen map (the original /live)."""
+    if (gate := B.page_gate(1)):
+        return gate
     return render_template("live.html", view="map", **_page_ctx(slug))
 
 
@@ -352,6 +366,8 @@ def live_join(slug: str):
 @bp.route("/live/<slug>/pro")
 def live_pro(slug: str):
     """Console: the multi-pane pro view, with the River timeline as a pane."""
+    if (gate := B.page_gate(2)):
+        return gate
     return render_template(["pro.html", "v_console.html"], view="pro", concept="console", **_page_ctx(slug))
 
 
@@ -387,6 +403,8 @@ def wall_page(slug: str, name: str):
     templates/wall_<name>.html + static/wall_<name>.{js,css}."""
     if name not in WALLS:
         abort(404)
+    if (gate := B.page_gate(2)):
+        return gate
     conn = _db()
     r = conn.execute("SELECT * FROM regions WHERE slug = ?", (slug,)).fetchone()
     conn.close()
@@ -396,7 +414,7 @@ def wall_page(slug: str, name: str):
     return render_template([f"wall_{name}.html"] + (["v_river.html"] if name == "river" else []),
                            concept=name, concepts=CONCEPTS, owner=False, region_slug=slug, region_name=r["name"],
                            region=r, tz=str(A_TZ()), walls=WALLS, wall=name,
-                           audio=_owner() or A.PUBLIC_AUDIO)
+                           audio=_owner() or _audio_ok())
 
 
 _PULSE_CACHE: dict[str, tuple[float, dict]] = {}
@@ -560,6 +578,10 @@ def api_incidents():
             items.sort(key=lambda it: it["distance_mi"])
         except ValueError:
             pass
+    locked = 0
+    if _free():   # free tier: the big stories only (newsworthy.py), the rest is Plus
+        keep = [it for it in items if news_score(it)[1]]
+        locked, items = len(items) - len(keep), keep
     _attach_list_extras(conn, items)
     kinds = Counter(it["kind"] for it in items)
     ended_today = 0
@@ -569,7 +591,7 @@ def api_incidents():
                                       AND last_call_at >= ?""", (r.get("id"), midnight)).fetchone()[0]
     conn.close()
     return jsonify({"region": r.get("slug"), "now": now, "items": items, "kinds": kinds,
-                    "ended_today": ended_today})
+                    "ended_today": ended_today, "locked": locked})
 
 
 def _attach_list_extras(conn, items):
@@ -741,6 +763,9 @@ def api_incident(iid: int):
         abort(404)
     counts = _unit_counts(conn, [iid])
     d = _incident_brief(inc, counts, now)
+    if _free() and not news_score(d)[1]:
+        conn.close()
+        B.need(1)
     d["summary"] = _scrub(inc["summary"])
     d["people"] = _jl(inc["people_json"])
     d["vehicles"] = _jl(inc["vehicles_json"])
@@ -824,6 +849,7 @@ def _related_news(conn, inc):
 
 @bp.route("/api/live/units")
 def api_units():
+    B.need(1)
     now = int(time.time())
     scope = request.args.get("scope", "out")
     conn = _db()
@@ -863,6 +889,7 @@ def api_units():
 
 @bp.route("/api/live/units/<int:uid>")
 def api_unit(uid: int):
+    B.need(1)
     owner = _owner()
     conn = _db()
     u = conn.execute("SELECT * FROM units WHERE id = ?", (uid,)).fetchone()
@@ -912,6 +939,7 @@ def api_unit(uid: int):
 
 @bp.route("/api/live/radio")
 def api_radio():
+    B.need(1)
     owner = _owner()
     since = request.args.get("since", type=int)
     before = request.args.get("before", type=int)
@@ -1124,6 +1152,7 @@ def _last_call_public(row):
 def api_replay():
     """Calls-per-5-minutes histogram for a day plus the call index, so the
     client can scrub through time and re-query incidents?at=..."""
+    B.need(1)
     tz = A_TZ()
     day = request.args.get("day")
     try:
@@ -1354,6 +1383,7 @@ _RADAR_STAMP = re.compile(r"^\d{12}$")
 
 @bp.route("/api/live/radar")
 def api_radar():
+    B.need(1)
     conn = _db()
     r = _region(conn, request.args.get("region"))
     conn.close()

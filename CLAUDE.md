@@ -378,6 +378,25 @@ Gotchas:
   post at once with a red BREAKING NEWS banner + impact line, "Breaking news in <town>: ..." hook. Caps
   `JAFO_BREAKING_MAX_PER_DAY` (4), `JAFO_BREAKING_GAP_MIN` (30). `JAFO_BREAKING_DRY_RUN=1` holds them;
   `--sample-breaking <id>` renders one as if live.
+- **Paywall + accounts (hub):** `pi/web/billing.py` (+ `templates/{pricing,account,account_login,email_login}.html`,
+  `static/{account.css,paywall.js}`). Dark until `JAFO_PAYWALL=1`; with it off `billing.level()` is always 2.
+  Levels: 0 Free (Briefing limited to `newsworthy.py` stories, no audio/map; push alerts free), 1 Plus $5/mo
+  (audio, every incident, map/Near me/cameras/radar/units/radio wire/replay), 2 Pro $11/mo (Console + walls).
+  Always Pro: owners/admins, the edge, node-token requests (`live_edge.py` sends `JAFO_NODE_TOKEN`), `JAFO_COMP_EMAILS`.
+  Gates: `B.page_gate(n)` on pages (redirect to /pricing), `B.need(n)` on APIs (402 JSON), `/api/live/incidents`
+  filters free viewers and returns `locked`; `/audio/*` needs Plus. Sign-in: Google reuses the admin OAuth client
+  and its `/admin/auth/google/callback` (mode "user" in the oauth cookie), email magic links via Resend
+  (`JAFO_RESEND_API_KEY`, `JAFO_MAIL_FROM`). Stripe: `scripts/stripe_setup.py <key>` creates prices, webhook
+  (`/api/billing/webhook`) and portal and prints the env lines (`JAFO_STRIPE_*`); `JAFO_TRIAL_DAYS` (7, once per
+  account). The webhook is the source of truth (`users.plan/status/period_end`, 3-day grace).
+  `pi/web/newsworthy.py` is the Python port of `newsworthy.js` shared with social_post.py.
+- **Groq cost controls (transcriber):** Groq bills each request as >= 10 s. `JAFO_TRANSCRIBE_SKIP_TAGS` (Pi) leaves
+  talkgroups with those RR Tags untranscribed (uploaded after 90 s); `JAFO_TRANSCRIBE_LOCAL_TAGS` (hub) runs them
+  through local faster-whisper (`JAFO_LOCAL_WHISPER_MODEL=base`, niced thread). Both set to
+  "Transportation,Public Works,Utilities,Schools". The Whisper prompt is proper nouns only (the old "Common terms:"
+  list was echoed into ~13% of transcripts). `JAFO_GROQ_BATCH_MAX>1` stitches same-talkgroup calls into one request
+  (off: the first clip of a batch sometimes came back garbled). The hub's news upgrade marks empty results done
+  (it used to re-send them forever, ~2,900 requests/day).
 - The Pi's jafo-web caches templates: restart it after deploying template changes.
 - **Listener map:** clicking "N watching" opens `static/listeners.js`, fed by
   `/api/live/presence/map` (per-city counts, last 75 s). Cities come from

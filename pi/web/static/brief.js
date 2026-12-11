@@ -5,6 +5,11 @@
 "use strict";
 const CFG = window.JAFO_LIVE || {};
 const CAN_PLAY = !!CFG.audio;
+// Paywall (billing.py): level 0 free (big stories, no audio/map), 1 Plus, 2 Pro.
+const PLAN = CFG.plan || { level: 2, paywall: false };
+const LOCKED = (n) => !!PLAN.paywall && PLAN.level < n;
+const upsell = (need, what) => (window.jafoUpsell ? window.jafoUpsell(need, what) : (location.href = `/pricing?need=${need}`));
+const LOCK_SVG = '<svg viewBox="0 0 24 24" class="ico sm" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const QS = new URLSearchParams(location.search);
 const DEMO = QS.get("demo") === "1";
 const REGION_LABEL = CFG.regionName === "Lower Rio Grande Valley" ? "the Valley" : CFG.regionName || "the region";
@@ -312,10 +317,17 @@ async function loadIncidents(force) {
       try { const w = await api("/api/live/incidents", { window: "24h" }); S.wrapped = (w.items || []).filter((i) => i.closed && i.last_at >= since); } catch (e) {}
     }
   } else S.wrapped = [];
-  S.items = items; S.loaded = true;
+  S.items = items; S.loaded = true; S.locked = d.locked || 0;
+  renderLocked();
   for (const id of S.extra.keys()) if (S.items.some((x) => x.id === id) || S.wrapped.some((x) => x.id === id)) S.extra.delete(id);
   refreshOpenDetails();
   render();
+}
+function renderLocked() {
+  const el = $("#locked-note"); if (!el) return;
+  el.hidden = !(LOCKED(1) && S.locked > 0 && !S.f.q);
+  if (!el.hidden) el.innerHTML = `${LOCK_SVG}<span><b>${S.locked} more incident${S.locked === 1 ? "" : "s"}</b> ${S.f.win === "active" ? "happening now" : "in this window"}. Free shows the big stories; Plus shows everything, with the radio audio and the map.</span>
+    <button type="button" class="btn-up" data-upsell="plus" data-what="more">See Plus</button>`;
 }
 async function refreshOpenDetails() {
   for (const id of S.open) {
@@ -329,7 +341,10 @@ async function getDetail(id) {
   const d = await api(`/api/live/incidents/${id}`); S.detail.set(id, d); return d;
 }
 async function loadPulse() { try { S.pulse = await api("/api/live/pulse"); renderBrief(); renderSpark(); } catch (e) {} }
-async function loadRadio() { try { const d = await api("/api/live/radio", { limit: 30, hide_chatter: 1 }); S.radio = d.items || []; renderTicker(); } catch (e) {} }
+async function loadRadio() {
+  if (LOCKED(1)) { const el = $("#ticker"); if (el && !el.dataset.locked) { el.dataset.locked = "1"; el.innerHTML = `<li><p class="dim">${LOCK_SVG} The live radio wire comes with JAFO Plus. <button type="button" class="link" data-upsell="plus" data-what="radio">See Plus</button></p></li>`; } return; }
+  try { const d = await api("/api/live/radio", { limit: 30, hide_chatter: 1 }); S.radio = d.items || []; renderTicker(); } catch (e) {}
+}
 async function loadAir() {
   try { S.air = await api("/api/live/air", DEMO ? { demo: 1 } : {}); } catch (e) { S.air = null; }
   renderAirRail(); renderAirCluster(); renderBrief(); if (S.lens === "near") { renderVerdict(); drawRingAir(); }
@@ -541,7 +556,7 @@ function storyHtml(i, d) {
   h += `<h4>What was said</h4><ol class="tl">${tl.map((c) => {
     const w = S.words.has(c.id);
     return `<li class="${isChatter(c) ? "chat" : ""}">
-      <div class="tl-t"><time>${fmtTime(c.at)}</time>${c.audio && CAN_PLAY ? `<button type="button" class="play" data-play="${c.id}" aria-label="Play this call">${S.playing === c.id && !S.audio.paused ? I.pause : I.play}</button>` : ""}</div>
+      <div class="tl-t"><time>${fmtTime(c.at)}</time>${c.audio && CAN_PLAY ? `<button type="button" class="play" data-play="${c.id}" aria-label="Play this call">${S.playing === c.id && !S.audio.paused ? I.pause : I.play}</button>` : LOCKED(1) ? `<button type="button" class="play lock" data-upsell="plus" data-what="audio" aria-label="Listen to this call with JAFO Plus">${LOCK_SVG}</button>` : ""}</div>
       <div class="tl-b"><p>${rich(callText(c), c.codes)}</p>
         <div class="tl-m">${esc(c.channel || "")}${c.dur ? ` · ${Math.round(c.dur)} sec` : ""}
           ${(c.speakers || []).length ? `<button type="button" class="link sm" data-words="${c.id}">${w ? "Hide the words" : "Show the words"}</button>` : ""}</div>
@@ -647,7 +662,11 @@ async function toggleStory(id) {
   if (S.open.has(id)) { S.open.delete(id); if (location.hash === `#i/${id}`) setHash(S.open.size ? [...S.open].at(-1) : null); render(true); return; }
   S.open.add(id); setHash(id); render(true);
   try { await getDetail(id); render(true); }
-  catch (e) { const b = $(`#story-body-${id}`); if (b) b.innerHTML = '<div class="loading">Couldn\'t load this story. Try again in a moment.</div>'; }
+  catch (e) {
+    const b = $(`#story-body-${id}`);
+    if (String(e.message).startsWith("402")) { if (b) b.innerHTML = `<div class="loading">${LOCK_SVG} The full story comes with JAFO Plus. <button type="button" class="link" data-upsell="plus" data-what="story">See Plus</button></div>`; return; }
+    if (b) b.innerHTML = '<div class="loading">Couldn\'t load this story. Try again in a moment.</div>';
+  }
 }
 async function gotoStory(id) {
   if (!findItem(id)) {
@@ -658,7 +677,11 @@ async function gotoStory(id) {
       const last = (timeline || []).filter((c) => c.line).at(-1);
       brief.last_line = last ? { text: last.line, at: last.at, channel: last.channel } : null;
       S.extra.set(id, brief);
-    } catch (e) { toast("That story couldn't be found. It may have been merged into another one."); setHash(null); return; }
+    } catch (e) {
+      setHash(null);
+      if (String(e.message).startsWith("402")) { upsell("plus", "story"); return; }
+      toast("That story couldn't be found. It may have been merged into another one."); return;
+    }
   }
   if (!S.open.has(id)) await toggleStory(id); else setHash(id);
   scrollToStory(id);
@@ -808,6 +831,14 @@ const bounds = () => R.bbox_north != null ? [[R.bbox_south, R.bbox_west], [R.bbo
 const incIcon = (i, sz = 30, dim) => L.divIcon({ className: "", html: `<span class="mk k-${esc(kk(i.kind))}${i.closed ? " done" : ""}${(SEV[i.severity] || 0) >= 3 && !i.closed ? " sev" : ""}${dim ? " dim" : ""}" style="--s:${sz}px">${kindSvg(i.kind)}</span>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] });
 const airIcon = (a) => L.divIcon({ className: "", html: `<span class="amk${a.emergency ? " emg" : ""}${a.interesting ? " int" : ""}"${a.kind === "helicopter" ? "" : ` style="--rot:${a.track || 0}deg"`}>${a.kind === "helicopter" ? I.heli : I.plane}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
 function initMini() {
+  if (LOCKED(1)) {
+    const box = $("#minibox");
+    if (box && !box.dataset.locked) {
+      box.dataset.locked = "1";
+      box.innerHTML = `<div class="mini-lock">${LOCK_SVG}<p><b>The live map</b> shows every call as it happens, plus aircraft, radar and traffic cameras.</p><button type="button" class="btn-up" data-upsell="plus" data-what="map">Get JAFO Plus</button></div>`;
+    }
+    return;
+  }
   if (mini || !window.L || getComputedStyle($(".rail")).display === "none" || S.lens === "near") return;
   mini = L.map("minimap", { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false });
   const b = bounds(); b ? mini.fitBounds(b, { padding: [-30, -30] }) : mini.setView([R.default_lat || 26.2, R.default_lng || -98.2], 10);
@@ -817,6 +848,7 @@ function initMini() {
   updateMapIncidents(); updateMapAir();
 }
 function openMap(focusId) {
+  if (LOCKED(1)) { upsell("plus", "map"); return; }
   if (!window.L) { location.href = `/live/${CFG.region}/map`; return; }
   $("#mapsheet").hidden = false; document.body.classList.add("noscroll");
   if (!big) {
@@ -1107,6 +1139,7 @@ async function placeSearch(q) {
 
 // ---------------------------------------------------------------- lens
 function setLens(l, user) {
+  if (l === "near" && LOCKED(1)) { if (user) upsell("plus", "near"); l = "brief"; }
   S.lens = l === "near" ? "near" : "brief";
   document.body.classList.toggle("lens-near", S.lens === "near");
   $("#brief").hidden = S.lens !== "brief"; $("#near").hidden = S.lens !== "near";
@@ -1261,6 +1294,7 @@ document.addEventListener("click", async (e) => {
   const ds = t.dataset;
   if (ds.goto) { e.stopPropagation(); if (!$("#mapsheet").hidden) closeMap(); if (panelKind) closePanel(); gotoStory(+ds.goto); return; }
   if (ds.play) { play(+ds.play); return; }
+  if (ds.upsell) { upsell(ds.upsell, ds.what); return; }
   if (ds.words) { const id = +ds.words; S.words.has(id) ? S.words.delete(id) : S.words.add(id); render(true); if (panelKind === "radio") renderRadioPanel(); return; }
   if (ds.reportInc) { openReport(null, +ds.reportInc); return; }
   if (ds.share) { share(+ds.share); return; }

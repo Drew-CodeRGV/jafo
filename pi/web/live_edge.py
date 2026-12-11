@@ -30,6 +30,10 @@ LANDING = os.environ.get("JAFO_LANDING", "live").strip().lower()   # live | clas
 _cache: dict[str, tuple[float, object]] = {}
 _proxy_cache: dict[tuple, tuple] = {}
 PROXY_TTL = float(os.environ.get("JAFO_EDGE_PROXY_TTL", "4"))
+# The node token makes the hub treat jafo.local as its station owner (full plan
+# when the hub's paywall is on). Never sent anywhere but HUB.
+_AUTH = {"Authorization": "Bearer " + os.environ["JAFO_NODE_TOKEN"].strip()} \
+    if os.environ.get("JAFO_NODE_TOKEN", "").strip() else {}
 
 
 def _hub_json(path: str, ttl: int = 600, **params):
@@ -37,7 +41,7 @@ def _hub_json(path: str, ttl: int = 600, **params):
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < ttl:
         return hit[1]
-    r = requests.get(HUB + path, params=params, timeout=15)
+    r = requests.get(HUB + path, params=params, headers=_AUTH, timeout=15)
     r.raise_for_status()
     data = r.json()
     _cache[key] = (time.time(), data)
@@ -193,7 +197,7 @@ def cb_stream_local():
 def proxy(sub: str = ""):
     if not HUB:
         abort(503)
-    headers = {"Accept": request.headers.get("Accept", "*/*")}
+    headers = {"Accept": request.headers.get("Accept", "*/*"), **_AUTH}
     if request.referrer:
         headers["Referer"] = request.referrer
     if request.content_type:

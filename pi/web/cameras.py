@@ -94,6 +94,8 @@ def _public(c: dict) -> dict:
 
 @bp.route("/api/live/cameras")
 def api_cameras():
+    import billing
+    billing.need(1)   # maps/cameras/tracks are Plus
     slug = request.args.get("region") or ""
     d = DISTRICTS.get(slug)
     if not d:
@@ -115,6 +117,8 @@ def api_cameras():
 
 @bp.route("/api/live/cameras/<district>/snapshot")
 def api_snapshot(district: str):
+    import billing
+    billing.need(1)   # maps/cameras/tracks are Plus
     icd = request.args.get("id") or ""
     district = district.upper()
     if district not in DISTRICTS.values():

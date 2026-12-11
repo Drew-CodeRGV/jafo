@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your account · JAFO Live</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
+<script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="/static/account.css?v=1">
+</head>
+<body>
+<main class="wrap narrow">
+  <div class="top">
+    <a class="brand" href="/live/{{ region_slug }}"><img src="/static/jafo-icon-512.png" alt="">JAFO Live</a>
+    <a class="pill" href="/live/{{ region_slug }}">Back to live</a>
+  </div>
+  <h1>Your account</h1>
+  {% if welcome %}<p class="ok" role="status"><b>You're all set.</b> It can take a few seconds for a new plan to show up here; refresh if it still says Free.</p>{% endif %}
+  <p class="err" id="err" role="alert" hidden></p>
+
+  <div class="card">
+    <h2>{{ me.plan | capitalize }} plan</h2>
+    <dl class="kv">
+      <dt>Signed in as</dt><dd>{{ user.email }}</dd>
+      {% if user.status %}<dt>Status</dt><dd>{{ {"trialing": "Free trial", "active": "Active", "past_due": "Payment problem — update your card", "canceled": "Cancelled", "unpaid": "Unpaid", "incomplete": "Waiting for payment"}.get(user.status, user.status) }}</dd>{% endif %}
+      {% if user.period_end and user.status in ("trialing", "active", "past_due") %}<dt>{{ "Trial ends" if user.status == "trialing" else "Renews" }}</dt><dd data-ts="{{ user.period_end }}"></dd>{% endif %}
+    </dl>
+    <div class="row">
+      {% if user.stripe_customer_id %}<button type="button" class="btn" id="portal">Manage billing</button>{% endif %}
+      {% if me.level < 2 %}<a class="btn primary" href="/pricing">{{ "Upgrade to Pro" if me.level == 1 else "See plans" }}</a>{% endif %}
+    </div>
+  </div>
+  <p class="fine">Manage billing opens Stripe, where you can change your card, see invoices or cancel. · <a href="/account/logout">Sign out</a></p>
+</main>
+<script>
+(() => {
+  document.querySelectorAll("[data-ts]").forEach((el) => { el.textContent = new Date(+el.dataset.ts * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); });
+  const b = document.getElementById("portal"); if (!b) return;
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { const d = await (await fetch("/api/billing/portal", { method: "POST" })).json(); if (d.url) { location.href = d.url; return; } throw 0; }
+    catch (e) { const er = document.getElementById("err"); er.textContent = "Couldn't open billing. Please try again."; er.hidden = false; b.disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

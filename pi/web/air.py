@@ -464,6 +464,8 @@ def api_air_history():
     """?hex=a1b2c3&hours=6 → one aircraft's track.
     ?region=rgv&since=&until=[&interesting=1] → every aircraft seen in a window
     (tracks decimated to ≤60 points each), for timelines and replay."""
+    import billing
+    billing.need(1)   # maps/cameras/tracks are Plus
     now = int(time.time())
     hx = (request.args.get("hex") or "").strip().lower()
     c = _hist_db()

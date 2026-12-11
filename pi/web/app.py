@@ -2139,7 +2139,11 @@ def _audio_serve_allowed(rel_path: str) -> bool:
         conn.close()
     if not row:
         return False  # unknown path: deny rather than leak
-    if PUBLIC_AUDIO:
+    paid_ok = True
+    if not _is_edge_node():
+        import billing   # with JAFO_PAYWALL on, browsing audio is a Plus feature
+        paid_ok = billing.level(request) >= 1
+    if PUBLIC_AUDIO and paid_ok:
         pub = get_db()
         try:
             ok = pub.execute("SELECT enriched_v2_at IS NOT NULL FROM calls WHERE id = ?", (row["id"],)).fetchone()
@@ -7285,6 +7289,8 @@ else:
     app.register_blueprint(_ops.bp)
     import sharecard as _sharecard  # noqa: E402  incident share cards (/i/<id>, card.png/mp4)
     app.register_blueprint(_sharecard.bp)
+    import billing as _billing  # noqa: E402  accounts, plans, Stripe, paywall (JAFO_PAYWALL)
+    app.register_blueprint(_billing.bp)
     try:  # web push alerts (needs pywebpush in the web venv)
         import push as _push  # noqa: E402
         app.register_blueprint(_push.bp)

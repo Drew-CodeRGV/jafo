@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plans · JAFO Live</title>
+<meta name="description" content="JAFO Live is free for the big stories. Plus adds every call, the radio audio and the live map. Pro adds the Console and wall displays.">
+<link rel="icon" type="image/png" href="/static/jafo-icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400..700&display=swap">
+<script>try { const t = localStorage.getItem("jafo.live.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="/static/account.css?v=1">
+</head>
+<body>
+<main class="wrap">
+  <div class="top">
+    <a class="brand" href="/live/{{ region_slug }}"><img src="/static/jafo-icon-512.png" alt="">JAFO Live</a>
+    {% if me.signed_in %}<a class="pill" href="/account">Your account</a>{% else %}<a class="pill" href="/account/login?next=/pricing">Sign in</a>{% endif %}
+  </div>
+
+  <h1>Hear it as it happens.</h1>
+  <p class="lede">The biggest stories from the radio are free for everyone. Plus opens up every call, the radio itself and the live map. Pro is for newsrooms and anyone who wants JAFO on the wall.</p>
+
+  {% if need == "plus" %}<p class="note"><b>That's a Plus feature.</b> Audio, the full map and every incident come with JAFO Plus.</p>
+  {% elif need == "pro" %}<p class="note"><b>That's a Pro feature.</b> The Console and the wall displays come with JAFO Pro.</p>{% endif %}
+  {% if not billing_ready %}<p class="note"><b>Subscriptions open soon.</b> Everything below is what's coming.</p>{% endif %}
+  <p class="err" id="err" role="alert" hidden></p>
+
+  <div class="plans">
+    <section class="plan" aria-labelledby="p-free">
+      <h2 id="p-free">Free</h2>
+      <div class="price">$0</div>
+      <p class="for">The big stories, written up from the radio.</p>
+      <ul>
+        <li>Major fires, crashes, crimes and closures</li>
+        <li>Breaking-news push alerts</li>
+        <li>Weather and alerts</li>
+        <li class="no">Radio audio</li>
+        <li class="no">Every incident</li>
+        <li class="no">Live map</li>
+      </ul>
+      {% if me.level == 0 %}<div class="current">You're on Free</div>{% else %}<div class="current" style="color:var(--ink-3)">Included</div>{% endif %}
+    </section>
+
+    <section class="plan hl" aria-labelledby="p-plus">
+      <span class="tag">Most popular</span>
+      <h2 id="p-plus">Plus</h2>
+      <div class="price">$5<small> / month</small></div>
+      <p class="for">Everything happening around you, and what it sounded like.</p>
+      <ul>
+        <li>Everything in Free</li>
+        <li>Listen to the radio calls</li>
+        <li>Every incident, not just the big ones</li>
+        <li>Live map, Near me, traffic cameras</li>
+        <li>The live radio wire and replay</li>
+      </ul>
+      {% if me.level == 1 %}<div class="current">You're on Plus</div>
+      {% elif me.level == 2 %}<div class="current" style="color:var(--ink-3)">Included in Pro</div>
+      {% else %}<button type="button" class="btn primary" data-plan="plus" {% if not billing_ready %}disabled{% endif %}>
+        {% if me.trial_available and trial_days %}Start {{ trial_days }}-day free trial{% else %}Get Plus{% endif %}</button>{% endif %}
+    </section>
+
+    <section class="plan" aria-labelledby="p-pro">
+      <h2 id="p-pro">Pro</h2>
+      <div class="price">$11<small> / month</small></div>
+      <p class="for">For newsrooms, scanner fans and the office TV.</p>
+      <ul>
+        <li>Everything in Plus</li>
+        <li>The Console: every pane at once</li>
+        <li>Wall displays: Command, Newsroom, Grid, Pulse, River</li>
+        <li>Built for always-on screens</li>
+      </ul>
+      {% if me.level == 2 and me.signed_in %}<div class="current">You're on Pro</div>
+      {% else %}<button type="button" class="btn{% if need == 'pro' %} primary{% endif %}" data-plan="pro" {% if not billing_ready %}disabled{% endif %}>
+        {% if me.level == 1 %}Switch to Pro{% elif me.trial_available and trial_days %}Start {{ trial_days }}-day free trial{% else %}Get Pro{% endif %}</button>{% endif %}
+    </section>
+  </div>
+
+  <p class="fine">Billed monthly through Stripe. Cancel any time from your account; you keep access until the end of the period you paid for.
+  {% if trial_days %}The free trial is once per account, and you won't be charged if you cancel before it ends.{% endif %}
+  Sensitive calls stay softened on every plan.</p>
+</main>
+<script>
+(() => {
+  const signedIn = {{ me.signed_in | tojson }};
+  const err = document.getElementById("err");
+  document.querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", async () => {
+    if (!signedIn) { location.href = "/account/login?next=" + encodeURIComponent("/pricing?plan=" + b.dataset.plan); return; }
+    b.disabled = true; const label = b.textContent; b.textContent = "Opening checkout…";
+    try {
+      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: b.dataset.plan }) });
+      const d = await r.json().catch(() => ({}));
+      if (d.url) { location.href = d.url; return; }
+      if (d.login) { location.href = d.login; return; }
+      throw new Error();
+    } catch (e) {
+      err.textContent = "Couldn't open checkout. Please try again in a minute."; err.hidden = false;
+      b.disabled = false; b.textContent = label;
+    }
+  }));
+  // came back from sign-in with a plan picked: continue straight to checkout
+  const want = new URLSearchParams(location.search).get("plan");
+  if (signedIn && want) document.querySelector(`[data-plan="${want}"]`)?.click();
+})();
+</script>
+</body>
+</html>

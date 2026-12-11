@@ -609,3 +609,20 @@ body.span .brief .eyebrow .pulse-dot { background: var(--ink-3, #8a94a6); animat
 
 .radar-btn[aria-pressed="true"] { background: #1f6fe0; color: #fff; box-shadow: none; }
 .ringmap .jradar, .bigmap .jradar { margin-bottom: 10px; }
+
+/* ---------------------------------------------------------------- paywall (billing.py, paywall.js) */
+.toplinks a.up { background: var(--brand); color: #fff; }
+.toplinks a.up:hover { background: var(--brand); color: #fff; filter: brightness(1.1); }
+.play.lock { background: var(--sunk); color: var(--ink-2); }
+.play.lock .ico { width: 15px; height: 15px; }
+.locked-note { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 14px 0 6px; padding: 14px 16px;
+  background: var(--brand-soft); border-radius: 14px; color: var(--ink-2); font-size: 15px; }
+.locked-note > span { flex: 1 1 16em; }
+.locked-note b { color: var(--ink); }
+.btn-up { min-height: 40px; padding: 8px 16px; border-radius: 12px; border: 0; background: var(--brand); color: #fff;
+  font: 700 14.5px var(--f-body); cursor: pointer; }
+.btn-up:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mini-lock { display: grid; gap: 8px; justify-items: start; padding: 16px; min-height: 160px; align-content: center;
+  background: var(--sunk); border-radius: 14px; color: var(--ink-2); font-size: 14.5px; }
+.mini-lock p { margin: 0; }
+.mini-lock b { color: var(--ink); }
