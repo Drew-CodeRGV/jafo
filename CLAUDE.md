@@ -429,7 +429,7 @@ Gotchas:
   `https://jafo.live/admin/auth/google/callback` on the OAuth client. Signing in sets
   the existing `jafo_admin` cookie, so every older admin endpoint works too.
   Runbook: `docs/STATIONS_ADMIN.md`.
-- **Region subdomains (hub):** `pi/web/regionhost.py` (WSGI middleware wrapped in app.py). Off until
+- **Region subdomains (hub, LIVE since 2026-12-11: rgv.jafo.live, austin.jafo.live; redirect not on yet):** `pi/web/regionhost.py` (WSGI middleware wrapped in app.py). Off until
   `JAFO_REGION_DOMAIN=jafo.live`. Then `<slug>.jafo.live` serves that region: `/`, `/map`, `/pro`, `/about`,
   `/build`, `/join`, `/wall[/<name>]`, `/v/<name>` are rewritten to `/live/<slug>/...`; `/live/<slug>/...` still works
   (installed PWAs + the service worker, scope `/live/`); `/api/live/*` without `?region=` defaults to the host's region
