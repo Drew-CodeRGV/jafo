@@ -392,7 +392,8 @@ function renderBrief() {
   if (S.f.win !== "active") out.push(...recap(fl));
   else if (!act.length) {
     const w = S.wrapped.filter(passes).length;
-    out.push(`It's quiet ${where}. Nothing ${fl ? "matching your filters " : ""}is active on the radio right now${w ? `, and ${numw(w, true)} ${w === 1 ? "call has" : "calls have"} wrapped up today` : ""}.`);
+    if (LOCKED(1) && S.locked && !fl) out.push(`No big stories ${where} right now. ${numw(S.locked)} smaller ${S.locked === 1 ? "call is" : "calls are"} active on the radio.`);
+    else out.push(`It's quiet ${where}. Nothing ${fl ? "matching your filters " : ""}is active on the radio right now${w ? `, and ${numw(w, true)} ${w === 1 ? "call has" : "calls have"} wrapped up today` : ""}.`);
   } else {
     const serious = act.filter((i) => (SEV[i.severity] || 0) >= 3).length;
     out.push(`${numw(act.length)} ${act.length === 1 ? "thing is" : "things are"} happening ${where}${serious && act.length > 1 ? `, ${serious === act.length ? "all" : numw(serious, true)} of them serious` : ""}${fl ? " that match your filters" : ""}.`);
@@ -650,6 +651,7 @@ function nearStream(ns) {
 }
 function emptyHtml() {
   const f = filtered();
+  if (!f && LOCKED(1) && S.locked) return `<div class="empty"><p><b>No big stories right now.</b> When a major fire, crash or closure comes over the radio, it shows up here.</p></div>`;
   return `<div class="empty"><p><b>${f ? "Nothing matches right now." : "All quiet on the radio."}</b> ${f ? "Try Everything, or widen the time with More." : "When something happens, it shows up here within a minute or two."}</p>${f ? '<button type="button" class="pillbtn" data-reset>Show everything</button>' : ""}</div>`;
 }
 
@@ -1231,7 +1233,7 @@ async function openNamed(name) {
   if (name === "map") return openMap();
   if (name === "bell") return toggleBell(true);
   if (name === "theme") return setTheme();
-  if (name === "radio") { openPanel("radio", "Live radio"); renderRadioPanel(); return; }
+  if (name === "radio") { if (LOCKED(1)) { upsell("plus", "radio"); return; } openPanel("radio", "Live radio"); renderRadioPanel(); return; }
   if (name === "air") { openPanel("air", "In the air"); renderAirPanel(); return; }
   if (name === "codes") {
     openPanel("codes", "Radio codes, explained");
